@@ -495,7 +495,8 @@ const R_=p=>fb.ref(db,`rooms/${room}/${p}`);
 const nameOf=u=>(PL[u]&&PL[u].name)||(ST&&ST.roster&&ST.roster[u])||'?';
 const isHost=()=>ST&&ST.host===uid;
 const roster=()=>Object.keys((ST&&ST.roster)||{});
-const online=u=>PL[u]&&PL[u].online!==false;
+const online=u=>!!(PL[u]&&(u===uid||(PL[u].seen&&now()-PL[u].seen<45000)));
+let hbT=null;function beat(){if(room&&uid)fb.update(R_('players/'+uid),{seen:fb.serverTimestamp(),online:true}).catch(()=>{})}
 const Gv=()=>{const r=Math.min(ST.round||1,mk.cfg.R+1),price=[mk.init];for(let k=1;k<r;k++)price.push(ST.prices[k]);return{round:ST.phase==='end'?Math.max(r,(ST.lastR||0)+1):r,price,imps:ST.imps||[],flows:ST.flows||[]}};
 const curPrice=()=>{const g=Gv();return g.price[g.price.length-1]};
 const lastR=()=>Gv().price.length-1;
@@ -530,8 +531,10 @@ async function enter(c,nm){
   const s0=st.val();if(s0.phase!=='lobby'&&s0.roster&&!s0.roster[uid]&&Object.values(s0.roster).includes(nm)){$('#lobMsg').textContent='게임 중인 이름이에요. 원래 쓰던 기기·브라우저로 들어와 주세요.';return}
   room=c;LS.set('ix2-last',{room:c,name:nm});
   const me=fb.ref(db,`rooms/${c}/players/${uid}`),prev=(await fb.get(me)).val();
-  await fb.update(me,{name:nm,online:true,...(prev&&prev.joinedAt?{}:{joinedAt:fb.serverTimestamp()})});
-  fb.onDisconnect(fb.ref(db,`rooms/${c}/players/${uid}/online`)).set(false);
+  await fb.update(me,{name:nm,online:true,seen:fb.serverTimestamp(),...(prev&&prev.joinedAt?{}:{joinedAt:fb.serverTimestamp()})});
+  clearInterval(hbT);hbT=setInterval(beat,15000);
+  fb.onValue(fb.ref(db,'.info/connected'),s=>{if(s.val()===true)beat()});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)beat()});
   unsub.forEach(u=>u());unsub=[
     fb.onValue(R_('state'),s=>{ST=s.val();onState()}),
     fb.onValue(R_('players'),s=>{PL=s.val()||{};onPlayers()}),
@@ -556,7 +559,7 @@ async function onState(){
     ['extra','buys','ach'].forEach(k=>S[k]=S[k]||[]);S.shorts=(S.shorts||[]).length?S.shorts:Array(mk.co.length).fill(null);
     S.shorts=S.shorts.map(x=>x||null);if(!saved)tab='market';lastSeenChat=Math.max(0,...CH.concat(DM).map(m=>m.ts||0));shownReveal=S.round-1;$('#wChat').innerHTML='';show('game')}
   syncRounds();grantLastTip();render()}
-function onPlayers(){if(!ST)return;if(ST.phase==='lobby'){paintWait();return}grantLastTip();if(S&&(tab==='rank'||tab==='ctrl'))render();else if(S)renderHead()}
+function onPlayers(){if(!ST)return;if(ST.phase==='lobby'){paintWait();return}grantLastTip();if(S&&tab==='rank')render();else if(S)renderHead()}
 function syncRounds(){
   let last=0,got=[],notes=[];
   while(S.round<=mk.cfg.R&&ST.prices&&ST.prices[S.round]){const r=S.round;const res=closeMine(mk,S,r,ST.prices[r]);got=got.concat(res.got);notes=notes.concat(res.notes);last=r}
@@ -569,7 +572,7 @@ function grantLastTip(){
 
 /* ---------- 라운드 진행 ---------- */
 async function tick(){
-  drawClock();if(!ST||ST.phase!=='run'||!mk)return;
+  drawClock();if(ST&&ST.phase==='lobby')paintWait();if(!ST||ST.phase!=='run'||!mk)return;
   if(!ST.paused&&now()>=ST.endsAt+1500&&Date.now()-lastAdv>3000){lastAdv=Date.now();const r=ST.round,gen=ST.gen;
     const fl=(await fb.get(R_(`flow/${gen}/${r}`)).catch(()=>null));const flows=fl&&fl.val()||[];
     fb.runTransaction(R_('state'),s=>{if(!s||s.phase!=='run'||s.paused||s.round!==r||s.gen!==gen||now()<s.endsAt+1500)return;
@@ -629,24 +632,26 @@ function rulesHtml(c,N){const per=(N&&N<=3?2:1)+(c.amt==='most'?1:0);return`<h2>
 const CFG_FIELDS=[['NC','종목 수',[4,5,6,7],v=>v+'개'],['H','비밀 정보 장수',[1,2,3,4,5,6],v=>v+'장'],['R','라운드 수',[6,8,10,12,15,20],v=>v+'라운드'],['T','라운드 시간',[1,2,3,4,5,6,8,10],v=>v+'분'],
   ['start','시작 자금',[300000,500000,1000000],v=>man(v)+'원'],['imp','시세 영향',[0,1,2,3],v=>['끔','약','보통','강'][v]],['cards','견제 카드',['mixed','once','off'],v=>({mixed:'혼합형',once:'전부 1회',off:'끔'})[v]],['info','정보 방식',['personal','hybrid'],v=>({personal:'개인 지급',hybrid:'혼합(구조 공개)'})[v]],['amt','정보량',['normal','more','most'],v=>({normal:'보통',more:'많음',most:'아주 많음'})[v||'normal']],['org','정리 도움',['collect','calc','off'],v=>({collect:'모아보기',calc:'계산형',off:'끔'})[v||'collect']]];
 const CFG_FLAGS=[['late','후반 변동성 확대'],['lastTip','꼴찌 추가 제보'],['ach','히든 업적']];
+const setH=(el,h)=>{if(el._h===h)return false;el.innerHTML=h;el._h=h;return true};
 function paintWait(){
+  $('#status').textContent=`${(PL[uid]&&PL[uid].name)||''} · 대기실 · 방장 ${nameOf(ST&&ST.host)}`;
   $('#wCode').textContent=room||'';const ids=Object.keys(PL).sort((a,b)=>(PL[a].joinedAt||0)-(PL[b].joinedAt||0));const gen=ST&&ST.gen;
-  $('#wList').innerHTML=ids.map(u=>{const rd=PL[u].ready===gen;return`<li><b class="num">${rd?'<span class="up">준비</span>':'<span class="mute">대기</span>'}</b><span>${online(u)?'':'<span class="mute">(오프라인)</span> '}${esc(PL[u].name)}${u===uid?' (나)':''}</span><span class="mute">${ST&&ST.host===u?'방장':''}</span></li>`}).join('');
+  setH($('#wList'),ids.map(u=>{const rd=PL[u].ready===gen;return`<li><b class="num">${rd?'<span class="up">준비</span>':'<span class="mute">대기</span>'}</b><span>${online(u)?'':'<span class="mute">(오프라인)</span> '}${esc(PL[u].name)}${u===uid?' (나)':''}</span><span class="mute">${ST&&ST.host===u?'방장':''}</span></li>`}).join(''));
   const lob=ST&&ST.phase==='lobby';$('#readyBtn').hidden=!lob;
   if(lob){const me=PL[uid];const rd=me&&me.ready===gen;$('#readyBtn').textContent=rd?'준비 취소':'준비 완료';$('#readyBtn').style.background=rd?'var(--card)':'';$('#readyBtn').style.color=rd?'var(--ink)':''}
   const on=ids.filter(online),allReady=on.length>=2&&on.every(u=>PL[u].ready===gen);
-  $('#hostBox').innerHTML=lob&&isHost()?`<div class="row" style="margin-top:10px"><button type="button" class="go" id="startBtn" style="margin:0"${allReady?'':' disabled'}>게임 시작</button><button type="button" id="forceBtn" style="flex:0 0 auto">강제 시작</button></div><p class="hint">${allReady?'모두 준비됐어요.':`준비 ${on.filter(u=>PL[u].ready===gen).length}/${on.length}명 · 강제 시작은 준비 안 한 사람도 포함해서 시작해요.`}</p>`:'';
-  if($('#startBtn')){$('#startBtn').onclick=()=>startGame(false);$('#forceBtn').onclick=()=>{const b=$('#forceBtn');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='한 번 더 눌러 시작';return}startGame(true)}}
+  const hb=setH($('#hostBox'),lob&&isHost()?`<div class="row" style="margin-top:10px"><button type="button" class="go" id="startBtn" style="margin:0"${allReady?'':' disabled'}>게임 시작</button><button type="button" id="forceBtn" style="flex:0 0 auto">강제 시작</button></div><p class="hint">${allReady?'모두 준비됐어요.':`준비 ${on.filter(u=>PL[u].ready===gen).length}/${on.length}명 · 강제 시작은 준비 안 한 사람도 포함해서 시작해요.`}</p>`:'');
+  if(hb&&$('#startBtn')){$('#startBtn').onclick=()=>startGame(false);$('#forceBtn').onclick=()=>{const b=$('#forceBtn');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='한 번 더 눌러 시작';return}startGame(true)}}
   const c=ST&&ST.cfg||DEFAULT_CFG,ed=lob&&isHost();
-  $('#cfgBox').innerHTML=`<h2>방 설정</h2>${ed?`<button type="button" id="recoBtn" style="width:100%;margin-bottom:10px">지금 인원(${on.length}명)에 맞는 추천값 적용</button>`:''}
+  const cb=setH($('#cfgBox'),`<h2>방 설정</h2>${ed?`<button type="button" id="recoBtn" style="width:100%;margin-bottom:10px">지금 인원(${on.length}명)에 맞는 추천값 적용</button>`:''}
   <div class="grid2">${CFG_FIELDS.map(([k,l,opts,fmt])=>`<div><label for="cf_${k}">${l}</label>${ed?`<select id="cf_${k}" data-k="${k}">${opts.map(o=>`<option value="${o}"${String(c[k]??(k==='cards'?'off':''))===String(o)?' selected':''}>${fmt(o)}</option>`).join('')}</select>`:`<div><b>${fmt(c[k]??(k==='cards'?'off':''))}</b></div>`}</div>`).join('')}</div>
   ${CFG_FLAGS.map(([k,l])=>ed?`<label class="chk"><input type="checkbox" data-f="${k}"${c[k]?' checked':''}>${l}</label>`:`<div class="mute">${l}: <b>${c[k]?'켬':'끔'}</b></div>`).join('')}
   <div class="fld" style="margin-top:8px"><label for="cf_seed">시드 (비우면 랜덤)</label>${ed?`<input id="cf_seed" style="width:100%" value="${esc(c.seed||'')}" placeholder="같은 시드 = 같은 시장">`:`<div>${c.seed?esc(c.seed):'랜덤'}</div>`}</div>
-  <p class="hint">공매도, 독점 정보 구매(${man(c.buyPrice||250000)}원 × ${c.buyMax||2}회), 정보 노트와 정리 화면은 항상 켜져 있어요.</p>`;
+  <p class="hint">공매도, 독점 정보 구매(${man(c.buyPrice||250000)}원 × ${c.buyMax||2}회), 정보 노트와 정리 화면은 항상 켜져 있어요.</p>`);
   if(ed){$('#cfgBox').onchange=e=>{const t=e.target;const up={};if(t.dataset.k){const k=t.dataset.k,v=t.value;up['cfg/'+k]=['cards','info','org','amt'].includes(k)?(v==='off'&&k!=='org'?null:v):+v}if(t.dataset.f)up['cfg/'+t.dataset.f]=t.checked;if(t.id==='cf_seed')up['cfg/seed']=t.value.trim().slice(0,20);fb.update(R_('state'),up)};
-    $('#recoBtn').onclick=()=>{const r=recoFor(on.length);fb.update(R_('state'),{'cfg/NC':r.NC,'cfg/H':r.H,'cfg/R':r.R,'cfg/T':r.T})}}
-  $('#rulesBox').innerHTML=rulesHtml(c,on.length);
-  if(!$('#wChat #msgs')){$('#wChat').innerHTML=chatHtml(true);bindChat($('#wChat'))}else{const bx=$('#wChat #msgs');bx.innerHTML=msgsHtml(true);bx.scrollTop=bx.scrollHeight}}
+    if($('#recoBtn'))$('#recoBtn').onclick=()=>{const r=recoFor(on.length);fb.update(R_('state'),{'cfg/NC':r.NC,'cfg/H':r.H,'cfg/R':r.R,'cfg/T':r.T})}}
+  setH($('#rulesBox'),rulesHtml(c,on.length));
+  if(!$('#wChat #msgs')){$('#wChat').innerHTML=chatHtml(true);bindChat($('#wChat'))}else{const bx=$('#wChat #msgs');if(setH(bx,msgsHtml(true)))bx.scrollTop=bx.scrollHeight}}
 $('#readyBtn').onclick=()=>{if(!ST)return;const rd=PL[uid]&&PL[uid].ready===ST.gen;fb.update(R_('players/'+uid),{ready:rd?0:ST.gen})};
 $('#invCopy').onclick=()=>copyText(location.origin+location.pathname+'#cfg='+b64e(JSON.stringify(CFG))+'&room='+room,$('#invCopy'),'초대 링크 복사');
 async function startGame(force){
@@ -930,7 +935,7 @@ function hist(){
 function howto(){
   P().innerHTML=`<div class="card">${rulesHtml(mk.cfg,roster().length)}
   <button type="button" id="quit" style="margin-top:14px;width:100%">방 나가기</button></div>`;
-  $('#quit').onclick=()=>{const b=$('#quit');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='한 번 더 누르면 나가요 (같은 기기로 다시 들어오면 이어서 가능)';return}fb.update(R_('players/'+uid),{online:false});LS.del('ix2-last');location.hash='';location.reload()};P().onclick=null}
+  $('#quit').onclick=()=>{const b=$('#quit');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='한 번 더 누르면 나가요 (같은 기기로 다시 들어오면 이어서 가능)';return}fb.update(R_('players/'+uid),{online:false,seen:0});clearInterval(hbT);LS.del('ix2-last');location.hash='';location.reload()};P().onclick=null}
 
 /* ---------- 결과 ---------- */
 function revealModal(r,got,notes){
