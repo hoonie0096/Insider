@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>인사이더 거래소</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 친구끼리 벌이는 객장 승부 — 봇 상대 연습판
+   IDEA: 증권사 객장의 시세판 + 봉투에 든 내부 문서 + 단톡방
+   PICTURE: 종목 시세판과 거래 동향이 곧 화면 (빨강 상승, 파랑 하락)
+   COLOUR and TYPE: 자주색 밴드 #2a1238, 종이색 바탕, 겨자 #f2b705 / Black Han Sans + IBM Plex Sans KR
+   LAYOUT: 폰 우선 한 열, 상단 상태, 탭, 하단 고정 타이머·마감 */
+:root{color-scheme:light dark;--bg:light-dark(#f6f2ea,#141017);--card:light-dark(#fff,#201a26);--ink:light-dark(#17121c,#f2edf5);--mute:light-dark(#6c6474,#a89fb0);--line:light-dark(#e3dbe3,#352c3c);--band:#2a1238;--up:light-dark(#d81f36,#ff5d6c);--dn:light-dark(#1d5fe0,#6a97ff);--acc:#f2b705}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;padding-bottom:110px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}.up{color:var(--up)}.dn{color:var(--dn)}.mute{color:var(--mute)}
+button,input,select,textarea{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px}
+textarea{padding:10px;min-height:60px}
+button{cursor:pointer;font-weight:700}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--band);color:#fff}
+header .wrap{padding-top:18px;padding-bottom:12px;display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
+h1{font:400 clamp(28px,7.5vw,42px)/1.05 "Black Han Sans",sans-serif;margin:0}
+h1 b{color:var(--acc);font-weight:400}h1 small{font:700 13px "IBM Plex Sans KR";background:var(--acc);color:#241300;border-radius:6px;padding:2px 7px;vertical-align:8px;margin-left:6px}
+.status{font-size:14px;opacity:.85}
+.ticker{overflow:hidden;border-top:1px solid #ffffff22;background:#1d0b28;white-space:nowrap;font-size:14px}
+.ticker div{display:inline-block;padding:8px 0;animation:tk 30s linear infinite}
+.ticker span{margin-right:28px}.ticker .up{color:#ff7584}.ticker .dn{color:#86abff}
+@keyframes tk{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+</style>
+<header><div class="wrap"><h1>인사이더 <b>거래소</b></h1><div class="status" id="status">연결 중…</div></div><div class="ticker" id="ticker" hidden></div></header>
+
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}
+h2{font:400 23px/1.15 "Black Han Sans",sans-serif;margin:0 0 10px}
+h3{font-size:16px;margin:16px 0 4px}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.grid2 label,.fld label{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
+.grid2 select,.grid2 input{width:100%}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;min-height:40px}.chk input{min-height:22px;width:22px;flex:0 0 22px}
+.go{background:var(--band);color:#fff;border-color:var(--band);width:100%;margin-top:16px;font-size:17px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+.msg{min-height:20px;font-size:14px;color:var(--up);margin:6px 0}
+@media(max-width:480px){.grid2{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main class="wrap" id="cfgView" hidden>
+  <div class="card">
+    <h2>서버 연결 설정</h2>
+    <p class="hint" style="margin-top:0">방장이 처음 한 번만 해요. Firebase 웹 앱 설정 코드(<code>const firebaseConfig = {…}</code>)를 통째로 붙여넣으세요. 저장하면 친구들에게 보낼 초대 링크가 만들어지고, 친구들은 설정 없이 바로 참가해요.</p>
+    <div class="fld" style="margin-top:12px"><label for="cfgIn">firebaseConfig</label><textarea id="cfgIn" style="width:100%;min-height:140px" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, … };"></textarea></div>
+    <div class="fld" style="margin-top:10px"><label for="dbIn">Realtime Database URL (설정 코드에 databaseURL이 없을 때만)</label><input id="dbIn" style="width:100%" placeholder="https://프로젝트-default-rtdb.asia-southeast1.firebasedatabase.app"></div>
+    <button class="go" id="cfgSave" type="button">저장하고 시작</button><p class="msg" id="cfgMsg"></p>
+    <details style="margin-top:14px"><summary style="font-weight:700">Realtime Database 보안 규칙 (복사해서 규칙 탭에 붙여넣기)</summary><pre id="rulesTxt" style="white-space:pre-wrap;font-size:12px;background:light-dark(#f1ecf4,#120e15);border-radius:10px;padding:10px;max-height:300px;overflow:auto"></pre><button type="button" id="rulesCopy" style="width:100%">규칙 복사</button></details>
+  </div>
+</main>
+<main class="wrap" id="lobbyView" hidden>
+  <div class="card">
+    <h2>입장</h2>
+    <div class="fld"><label for="nmIn">이름 (다른 사람과 겹치지 않게)</label><input id="nmIn" maxlength="10" style="width:100%" placeholder="닉네임"></div>
+    <div class="fld" style="margin-top:12px"><label for="roomIn">방 코드로 참가</label><div class="row"><input id="roomIn" maxlength="6" autocomplete="off" placeholder="예: KXQMT" style="text-transform:uppercase"><button id="joinBtn" type="button" style="flex:0 0 auto">참가</button></div></div>
+    <button class="go" id="createBtn" type="button">새 방 만들기 (내가 방장)</button>
+    <p class="msg" id="lobMsg" role="status"></p>
+    <p class="hint"><a href="#" id="resetCfg">서버 설정 다시 하기</a></p>
+  </div>
+</main>
+<main class="wrap" id="waitView" hidden>
+  <div class="card">
+    <h2>대기실 · <span class="num" id="wCode"></span></h2>
+    <p class="hint" style="margin-top:0">초대 링크를 단톡방에 보내세요. 링크로 들어오면 방 코드가 자동으로 입력돼요.</p>
+    <button type="button" id="invCopy" style="width:100%;margin-top:8px">초대 링크 복사</button>
+    <ul class="log rank" id="wList"></ul>
+    <button type="button" id="readyBtn" class="go" style="margin-top:6px">준비 완료</button>
+    <div id="hostBox"></div>
+    <p class="msg" id="wMsg" role="status"></p>
+  </div>
+  <div class="card" id="cfgBox"></div>
+  <div class="card" id="wChat"></div>
+</main>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0 6px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 10px}
+.sum small{display:block;color:var(--mute);font-size:12px}.sum b{font-size:clamp(14px,3.8vw,18px)}
+@media(max-width:480px){.sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:10px 0 4px;padding-bottom:4px}
+.tabs button{flex:0 0 auto;border-radius:999px;font-weight:600}.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.badge{background:var(--up);color:#fff;border-radius:999px;font-size:12px;padding:0 6px;margin-left:4px}
+.alert{background:var(--acc);color:#241300;border-radius:12px;padding:10px 14px;font-weight:700;margin:8px 0;font-size:15px}
+</style>
+<section class="wrap" id="game" hidden>
+  <div class="sum"><div><small>현금</small><b class="num" id="sCash"></b></div><div><small>주식 평가</small><b class="num" id="sStock"></b></div><div><small>총자산</small><b class="num" id="sTotal"></b></div><div><small>순위</small><b class="num" id="sRank"></b></div></div>
+  <div id="alerts"></div>
+  <div class="cols"><div class="mainc"><nav class="tabs" role="tablist" id="tabs"></nav>
+  <div id="panel"></div></div><aside id="side" hidden></aside></div>
+</section>
+
+<style>
+.kbar{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0}.klab{font-size:13px;font-weight:700;color:var(--mute);margin-bottom:6px}
+.kchip{display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border-radius:999px;background:light-dark(#f1ecf4,#231c29);font-size:14px}.kchip small{color:var(--mute);font-size:12px}.kchip.bel2{border:1px dashed var(--acc);background:transparent}
+.pred{grid-column:1/-1;display:flex;gap:6px;align-items:center;font-size:13px;margin-top:4px}.pred button{min-height:32px;font-size:13px;padding:0 10px;border-radius:16px}.pred button.on{background:var(--ink);color:var(--bg)}.pred button.on.up{background:var(--up);color:#fff;border-color:var(--up)}.pred button.on.dn{background:var(--dn);color:#fff;border-color:var(--dn)}
+.rev{border-top:1px solid var(--line);padding:8px 0}.rev summary{cursor:pointer;font-size:14px}.revl{font-size:14px;margin:4px 0 0 8px}
+.jump{position:sticky;top:0;z-index:3;display:flex;gap:6px;padding:8px 0;background:var(--bg);overflow-x:auto}.jump button{flex:0 0 auto;min-height:36px;font-size:14px;padding:0 12px;border-radius:18px}
+#side .card{margin-top:0}
+@media(min-width:1100px){#game{max-width:1380px}.cols{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:20px;align-items:start}
+#side{position:sticky;top:8px;max-height:calc(100vh - 100px);overflow-y:auto;padding-top:56px}#side .msgs{max-height:44vh}}
+.co{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:16px 0;border-bottom:1px solid var(--line)}
+.co:last-child{border-bottom:0}.co h3{margin:0;font-size:18px}.co .px{font-size:22px;font-weight:700;text-align:right}
+.co svg{width:100%;height:34px;grid-column:1/-1}.co .own{font-size:14px;color:var(--mute)}
+.flow{grid-column:1/-1;font-size:13px;display:flex;gap:10px;flex-wrap:wrap;color:var(--mute)}.flow b{color:var(--ink)}
+.trade{grid-column:1/-1;display:grid;grid-template-columns:44px minmax(0,1fr) 44px minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:6px}
+.trade input{text-align:center;padding:0 4px}
+.bel{display:inline-block;font-size:12px;border:1px dashed var(--acc);border-radius:6px;padding:0 6px;margin-left:4px;color:var(--mute)}
+.cp.on{background:var(--acc);color:#241300;border-color:var(--acc)}
+.know{grid-column:1/-1;font-size:14px;background:light-dark(#f7f2fa,#261f2d);border-radius:10px;padding:8px 10px;margin-top:4px;line-height:1.5}
+.trade3{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.trade3 button{padding:0 4px;font-size:14px}
+@media(max-width:520px){.trade3{grid-template-columns:repeat(3,minmax(0,1fr))}.trade3 button:last-child{grid-column:span 1}}.shortb{background:var(--band);color:#fff;border-color:transparent}.trade button{padding:0 6px}
+.buy{background:var(--up);color:#fff;border-color:transparent}.sell{background:var(--dn);color:#fff;border-color:transparent}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;margin-left:6px;background:var(--band);color:#fff;vertical-align:2px}
+.desc{font-size:13px;color:var(--mute);margin:2px 0}
+.doc{border:1px dashed var(--mute);border-radius:12px;padding:11px 14px;margin:8px 0;background:light-dark(#fffbea,#2a2414)}
+.doc small{display:block;color:var(--mute);font-size:12px;margin-bottom:2px}
+.doc.tip{background:light-dark(#fde8ec,#3a1820)}
+.ach{border:2px solid var(--acc);border-radius:12px;padding:10px 14px;margin:8px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.log{list-style:none;padding:0;margin:8px 0;font-size:14px}.log li{padding:6px 0;border-bottom:1px solid var(--line)}
+.rank li{display:grid;grid-template-columns:2.6em minmax(0,1fr) auto;gap:8px;align-items:center}
+.msgs{display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;padding:4px 0;margin-bottom:10px}
+.m{max-width:88%;padding:8px 12px;border-radius:14px;background:light-dark(#efe9f2,#2c2433);font-size:15px;overflow-wrap:anywhere}
+.m.me{align-self:flex-end;background:var(--band);color:#fff}.m.dm{border:2px dashed var(--acc)}.m.sys{align-self:center;background:transparent;color:var(--mute);font-size:13px}
+.m.flash{border-left:4px solid var(--up)}
+.m small{display:block;font-size:12px;opacity:.75}
+.m .row{margin-top:6px}.m button{min-height:36px;font-size:14px;padding:0 10px}
+.vote{border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px}.chips span{background:var(--band);color:#fff;border-radius:999px;padding:5px 13px;font-weight:700;font-size:14px}
+.news{border-left:4px solid var(--acc);padding:8px 12px;margin:8px 0 12px;background:light-dark(#fff8dc,#2a2414);font-weight:700}
+.cp{display:inline-block;margin-top:6px;min-height:34px;font-size:13px;padding:0 10px}
+</style>
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.bar .in{max-width:728px;margin:0 auto;display:flex;gap:10px;align-items:center}
+.bar .clk{flex:1;font-weight:700}.bar .clk .num{font-size:22px;color:var(--up);margin-left:6px}
+.bar button{flex:0 0 auto}.bar .close{background:var(--acc);color:#241300;border:0}
+.modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:14px;z-index:9}
+.modal .card{width:100%;max-width:520px;max-height:90vh;overflow:auto;margin:0}
+.big{font:400 clamp(34px,10vw,52px)/1.05 "Black Han Sans",sans-serif;margin:6px 0}
+</style>
+<div class="bar" id="bar" hidden><div class="in"><div class="clk" id="clk"></div><button type="button" class="close" id="skipBtn">스킵 투표</button></div></div>
+<div id="toast" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:84px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:10;max-width:90vw;font-size:15px"></div>
+<div class="modal" id="modal" hidden><div class="card" id="mBody"></div></div>
+<script type="module">
+/* ===== 인사이더 거래소 v2 엔진 (DOM 없음) ===== */
+function seedOf(s){s=String(s);let h=1779033703^s.length;for(let i=0;i<s.length;i++){h=Math.imul(h^s.charCodeAt(i),3432918353);h=h<<13|h>>>19}h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return (h^h>>>16)>>>0}
+function rngOf(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const F=['기준금리','원/달러 환율','국제유가'],FS=['금리','환율','유가'],UPW=['인상','상승','급등'],MIDW=['동결','','보합'],DNW=['인하','하락','급락'];
+const VALS=[['인상','동결','인하'],['상승','하락'],['급등','보합','급락']];
+const mWord=(j,v)=>v>0?UPW[j]:v<0?DNW[j]:MIDW[j];
+const wordV=(j,w)=>w===UPW[j]?1:w===DNW[j]?-1:0;
+const josa=(w,a,b)=>{const c=String(w).charCodeAt(String(w).length-1);return w+((c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28)?a:b)};
+const sg=v=>v>0?'+'+v+'%':v<0?'−'+Math.abs(v)+'%':'0%';
+const SECT={
+ semi:{n:'반도체',d:'매출 대부분이 수출, 대규모 설비투자로 차입 부담',names:['한강전자','은하반도체'],s:[-1,1,0]},
+ auto:{n:'자동차',d:'수출 비중이 높고 철강·물류비에 민감',names:['번개모터스','새벽자동차'],s:[-1,1,-1]},
+ bio:{n:'바이오',d:'적자 성장주, 임상 결과가 기업가치를 좌우',names:['별빛바이오','온누리제약'],s:[-2,0,0]},
+ cons:{n:'건설',d:'PF 차입이 많고 자재 운송비 부담',names:['두꺼비건설','한빛E&C'],s:[-2,0,-1]},
+ air:{n:'항공',d:'항공유와 기체 리스료를 달러로 지급',names:['구름항공','제비에어'],s:[0,-1,-2]},
+ ship:{n:'해운',d:'운임은 달러로 받고 선박 연료비는 부담',names:['파도해운','고래마린'],s:[0,1,-1]},
+ chem:{n:'정유·화학',d:'원유를 수입해 정제·판매, 재고평가 이익 존재',names:['은하에너지','바다케미칼'],s:[0,-1,2]},
+ food:{n:'식품',d:'곡물·원당 등 원재료 대부분을 수입',names:['호랑이식품','들녘푸드'],s:[0,-1,-1]},
+ bank:{n:'은행',d:'예대마진이 이익의 핵심, 고배당 기조',names:['소나무금융','한마음은행'],s:[2,0,0]},
+ ent:{n:'엔터',d:'해외 공연·음원 매출 비중이 빠르게 확대',names:['달토끼엔터','별무리뮤직'],s:[-1,1,0]}
+};
+const NEWS=[
+ ['semi',25,'美, 대중 반도체 장비 수출규제 완화'],['semi',-20,'빅테크 AI 서버 투자 축소 검토'],['semi',15,'메모리 고정거래가격 3개월 연속 상승'],
+ ['auto',20,'정부, 전기차 구매보조금 확대'],['auto',-25,'주력 차종 대규모 리콜 결정'],['auto',-15,'美, 수입차 관세 인상 검토'],
+ ['bio',30,'식약처, 혁신신약 신속심사 제도 도입'],['bio',-20,'금감원, 바이오 업계 회계감리 착수'],['bio',15,'글로벌 제약사 기술이전 계약 잇따라'],
+ ['cons',20,'정부, 수도권 주택공급 대책 발표'],['cons',-25,'부동산 PF 부실 우려 확산',{bank:-10}],['cons',15,'중동 대형 플랜트 수주 소식'],
+ ['air',20,'해외여행 수요 사상 최대 기록'],['air',-20,'기체 결함으로 일부 노선 운항 중단'],['air',15,'중국 단체관광 전면 재개'],
+ ['ship',30,'홍해 물류 차질로 컨테이너 운임 급등',{food:-5}],['ship',-20,'WTO, 글로벌 교역량 감소 전망'],['ship',-15,'신조선 대량 인도로 선복 과잉 우려'],
+ ['chem',20,'정제마진 3년 만에 최고치'],['chem',-20,'정부, 탄소세 조기 도입 검토'],['chem',15,'중국 석유화학 설비 감산 발표'],
+ ['food',20,'K-푸드 수출 사상 최대'],['food',-20,'이상기후로 국제 곡물가 급등'],['food',-10,'정부, 식품업계 가격 인상 자제 요청'],
+ ['bank',20,'밸류업 정책으로 배당 과세 완화'],['bank',-20,'국회, 은행 초과이익 환수 논의'],['bank',-10,'가계대출 연체율 상승'],
+ ['ent',25,'K-팝 월드투어 역대 최고 매출'],['ent',-25,'중국 한한령 재부각'],['ent',15,'글로벌 OTT와 대형 IP 계약'],
+ ['*',-8,'글로벌 경기침체 우려 확산'],['*',8,'외국인 대규모 순매수 유입'],['*',-6,'美 국채금리 급등에 위험자산 회피'],['*',6,'정부, 증시 부양책 발표']
+];
+const MS=[
+ {id:'gain10',n:'첫 수익',d:'총자산이 시작 대비 +10%를 넘었다',rw:'abs'},
+ {id:'gain50',n:'큰손',d:'총자산이 시작 대비 +50%를 넘었다',rw:'tip3'},
+ {id:'loss20',n:'바닥을 찍다',d:'총자산이 시작 대비 −20% 이하로 떨어졌다',rw:'earn'},
+ {id:'div',n:'분산투자',d:'세 종목 이상을 보유한 채 라운드를 마감했다',rw:'abs'},
+ {id:'allin',n:'몰빵',d:'한 종목 비중 70% 이상으로 라운드를 마감했다',rw:'tip0'},
+ {id:'cash',n:'현금이 왕',d:'3라운드 연속 현금 비중 90% 이상으로 마감했다',rw:'tip3'},
+ {id:'contra',n:'역발상',d:'직전 라운드에 10% 넘게 빠진 종목을 샀다',rw:'abs'},
+ {id:'hold',n:'뚝심',d:'같은 종목을 5라운드 연속 보유한 채 마감했다',rw:'abs'},
+ {id:'cut',n:'손절의 미학',d:'평단가보다 싸게 팔았다',rw:'tip1'},
+ {id:'streak',n:'연승 행진',d:'3라운드 연속 총자산이 늘었다',rw:'earn'}
+];
+const RECO=n=>n<=4?{NC:5,H:3,R:10,T:3}:n===5?{NC:5,H:3,R:12,T:4}:n===6?{NC:6,H:3,R:12,T:4}:{NC:7,H:2,R:12,T:5};
+
+function makeMarket(cfg){
+  const R=rngOf(seedOf('MK|'+cfg.seed+'|'+cfg.NC+'|'+cfg.R));
+  const pk=a=>a[Math.floor(R()*a.length)];
+  const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const keys=shuf(Object.keys(SECT)).slice(0,cfg.NC);
+  const rounds=[];for(let r=2;r<=cfg.R;r++)rounds.push(r);
+  const co=keys.map(k=>{const S=SECT[k];const pool=shuf(rounds);const er=[pool[0],pool[1]].sort((a,b)=>a-b);
+    return{k,n:pk(S.names),sec:S.n,d:S.d,coef:S.s.map(v=>v===0?0:Math.sign(v)*(Math.abs(v)===2?pk([20,25]):pk([10,15]))),
+      er,eg:[R()<.5,R()<.5],ev:k==='bio'?30:pk([20,25])}});
+  const init=co.map(()=>8000+Math.floor(R()*25)*500);
+  const rateCos=co.map((o,i)=>i).filter(i=>co[i].coef[0]!==0);
+  const lagI=rateCos.length?pk(rateCos):0;
+  const others=co.map((o,i)=>i).filter(i=>i!==lagI);
+  const condI=pk(others);
+  const sp=shuf(co.map((o,i)=>i).filter(i=>i!==condI));const supA=sp[0],supB=sp[1];
+  let np=shuf(NEWS.filter(n=>n[0]==='*'||keys.includes(n[0])));while(np.length<cfg.R)np=np.concat(shuf(np));
+  const ev=[null];
+  for(let r=1;r<=cfg.R;r++){const a=R(),b=R(),c=R();ev.push({m:[a<.25?1:a<.75?0:-1,b<.5?1:-1,c<.3?1:c<.7?0:-1],news:np[r-1],noise:co.map(()=>Math.round(R()*6-3)),flash:R()<.35})}
+  const mk={cfg,co,init,ev,lagI,condI,supA,supB};
+  mk.pub=cfg.info==='hybrid'?publicReports(mk):[];
+  return mk}
+function publicReports(mk){
+  const R=rngOf(seedOf('PUB|'+mk.cfg.seed));const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const pool=cluePool(mk);const per=mk.co.map(()=>[]);
+  shuf(pool.abs).forEach(x=>{if(R()<0.6)per[x.i].push(x)});
+  shuf(pool.rel).slice(0,Math.ceil(mk.co.length/2)).forEach(x=>per[x.i].push(x));
+  pool.spec.forEach(x=>per[x.t==='sup'?x.a:x.i].push(x));
+  const order=[];let left=true;while(left){left=false;shuf(mk.co.map((o,i)=>i)).forEach(i=>{if(per[i].length){order.push(shuf(per[i]).pop());per[i]=per[i].filter(x=>x!==order.at(-1));left=true}})}
+  const M=order.length,RR=mk.cfg.R-1;
+  return order.map((x,k)=>({x,at:Math.min(RR,1+Math.floor(k*RR/M))}))}
+function newsEff(mk,r,i){const o=mk.co[i],[nk,nv,,sp]=mk.ev[r].news;let s=0;if(nk==='*'||nk===o.k)s+=nv;if(sp&&sp[o.k])s+=sp[o.k];return s}
+function earnEff(mk,r,i){const o=mk.co[i];let s=0;o.er.forEach((er,k)=>{if(er===r)s+=o.eg[k]?o.ev:-o.ev});return s}
+function basePct(mk,r,i){
+  const o=mk.co[i],e=mk.ev[r];let s=0;
+  for(let j=0;j<3;j++){let m=e.m[j];if(j===0&&i===mk.lagI)m=r>1?mk.ev[r-1].m[0]:0;s+=o.coef[j]*m}
+  s+=newsEff(mk,r,i)+earnEff(mk,r,i);
+  if(i===mk.condI&&e.m[1]===1&&e.m[2]===1)s+=25;
+  if(i===mk.supB)s+=Math.round((newsEff(mk,r,mk.supA)+earnEff(mk,r,mk.supA))*0.5);
+  s+=e.noise[i];
+  return Math.max(-50,Math.min(60,s))}
+function pctParts(mk,r,i){const o=mk.co[i],e=mk.ev[r],L=[];
+  for(let j=0;j<3;j++){let m=e.m[j],lag=j===0&&i===mk.lagI;if(lag)m=r>1?mk.ev[r-1].m[0]:0;if(o.coef[j]*m)L.push([FS[j]+(lag?'(시차)':''),o.coef[j]*m])}
+  const nw=newsEff(mk,r,i),er=earnEff(mk,r,i);if(nw)L.push(['헤드라인',nw]);if(er)L.push([o.k==='bio'?'임상':'실적',er]);
+  if(i===mk.condI&&e.m[1]===1&&e.m[2]===1)L.push(['조건부',25]);
+  if(i===mk.supB){const v=Math.round((newsEff(mk,r,mk.supA)+earnEff(mk,r,mk.supA))*0.5);if(v)L.push(['공급망',v])}
+  if(e.noise[i])L.push(['잡음',e.noise[i]]);return L}
+const IMPK=[0,5,10,15];
+function stepPrices(mk,r,prev,netShares,N){
+  const late=mk.cfg.late&&r>mk.cfg.R-3?1.5:1,liq=N*mk.cfg.start/mk.cfg.NC*(mk.cfg.liqMul||1);
+  return mk.co.map((o,i)=>{const cap=mk.cfg.impCap||8,imp=Math.max(-cap,Math.min(cap,(netShares[i]*prev[i])/liq*IMPK[mk.cfg.imp]));
+    const pct=basePct(mk,r,i)*late+imp;return{p:Math.max(1000,Math.round(prev[i]*(1+pct/100)/100)*100),imp:Math.round(imp*10)/10}})}
+
+/* ---------- 단서 ---------- */
+function cluePool(mk){
+  const c=mk.co,out={earn:[],abs:[],rel:[],spec:[]};
+  c.forEach((o,i)=>{[0,1].forEach(k=>out.earn.push({t:'earn',i,k}));[0,1,2].forEach(j=>out.abs.push({t:o.coef[j]?'abs':'zero',i,j}))});
+  for(let i=0;i<c.length;i++)for(let i2=i+1;i2<c.length;i2++)for(let j=0;j<3;j++)if(c[i].coef[j]&&c[i2].coef[j])out.rel.push({t:'rel',i,i2,j});
+  out.spec.push({t:'lag',i:mk.lagI},{t:'cond',i:mk.condI},{t:'sup',a:mk.supA,b:mk.supB});
+  return out}
+function dealClues(mk,name){
+  const R=rngOf(seedOf('DEAL|'+mk.cfg.seed+'|'+name));const pool=cluePool(mk);
+  const take=k=>{const a=pool[k];return a.length?a.splice(Math.floor(R()*a.length),1)[0]:null};
+  const pattern=mk.cfg.info==='hybrid'?['earn']:['earn','rel','abs','spec','earn','rel'];const out=[];
+  for(let h=0;h<mk.cfg.H;h++){let x=take(pattern[h%pattern.length]);if(x&&x.t==='rel'&&R()<.35){x=take('spec')||x}if(!x)x=take('abs')||take('earn');if(x)out.push(x)}
+  const it=out.map(x=>({x,dl:x.t==='earn'?mk.co[x.i].er[x.k]:99})).sort((a,b)=>a.dl-b.dl);const n=it.length,R2=mk.cfg.R;
+  return it.map((o,k)=>({x:o.x,at:Math.max(1,Math.min(o.dl,1+Math.floor(k*(R2-2)/Math.max(1,n))))}))}
+const tipValue=(mk,x)=>x.fake?{v:x.fake.v,txt:x.fake.txt}:{v:x.j<3?mk.ev[x.r].m[x.j]:undefined,txt:mk.ev[x.r].news[2]};
+const tipJ=(mk,name,r)=>seedOf('TIP|'+mk.cfg.seed+'|'+name+'|'+r)%4;
+const earnLabel=(o,k)=>o.k==='bio'?(k?'임상 3상 결과':'임상 2상 결과'):(k?'하반기 실적':'상반기 실적');
+const earnRes=(o,k,g)=>o.k==='bio'?(g?'성공':'실패'):(g?'어닝 서프라이즈':'어닝 쇼크');
+function clueText(mk,x){
+  const c=mk.co;
+  if(x.t==='earn'){const o=c[x.i];return['내부자 정보',`${o.n} ${o.er[x.k]}R ${earnLabel(o,x.k)}: ${earnRes(o,x.k,o.eg[x.k])} — 실적 효과 ${sg(o.eg[x.k]?o.ev:-o.ev)} (그 라운드 지표·뉴스와 합산돼요)`]}
+  if(x.t==='abs'){const v=c[x.i].coef[x.j];return['증권사 리서치',`${c[x.i].n} · ${F[x.j]} ${UPW[x.j]} 시 ${sg(v)}, ${DNW[x.j]} 시 ${sg(-v)}`]}
+  if(x.t==='zero')return['증권사 리서치',`${josa(c[x.i].n,'은','는')} ${F[x.j]} 변화에 반응하지 않는다`];
+  if(x.t==='rel'){const a=c[x.i].coef[x.j],b=c[x.i2].coef[x.j],r=Math.abs(a)/Math.abs(b),same=Math.sign(a)===Math.sign(b);
+    const rt=r===1?'같은 크기':r>1?`약 ${(Math.round(r*10)/10)}배`:`약 ${(Math.round(r*10)/10)}배 (더 약함)`;
+    return['업계 분석',`${c[x.i].n}의 ${F[x.j]} 민감도는 ${c[x.i2].n}의 ${rt}, 방향은 ${same?'같다':'반대'}`]}
+  if(x.t==='lag')return['애널리스트 메모',`${josa(c[x.i].n,'은','는')} 기준금리 결과가 한 라운드 늦게 주가에 반영된다`];
+  if(x.t==='cond')return['애널리스트 메모',`${josa(c[x.i].n,'은','는')} 환율 상승과 유가 급등이 같은 라운드에 겹치면 +25% 추가로 오른다`];
+  if(x.t==='sup')return['공급망 분석',`${c[x.a].n}의 최대 납품처는 ${c[x.b].n} — ${c[x.a].n}의 뉴스·실적 영향이 ${c[x.b].n}에 절반쯤 번진다`];
+  if(x.t==='tip'){const tv=tipValue(mk,x);if(x.j===3)return['언론사 엠바고 기사',`${x.r}R 헤드라인: 「${tv.txt}」`];
+    return[['한국은행 소식통','외환 딜러','원자재 브로커'][x.j],`${x.r}R ${F[x.j]}: ${mWord(x.j,tv.v)}`]}
+  return['?','']}
+if(typeof module!=='undefined')module.exports={pctParts,tipValue,josa,seedOf,rngOf,F,FS,UPW,MIDW,DNW,VALS,mWord,wordV,sg,SECT,NEWS,MS,RECO,makeMarket,basePct,newsEff,earnEff,stepPrices,cluePool,dealClues,tipJ,earnLabel,earnRes,clueText};
+
+/* ===== 모아보기: 계산 없이 내가 가진 정보 원문만 묶기 · 예측 메모 · 복기 ===== */
+/* ctx = {mk, r, clues:[clue...], tips:[{j,v,txt,src}], bel:[note...], srcName:fn, pred:{i:±1}} */
+const clueStockOf=(mk,x)=>x.t==='abs'||x.t==='zero'||x.t==='earn'?[x.i]:x.t==='rel'?[x.i,x.i2]:x.t==='lag'?[mk.lagI]:x.t==='cond'?[mk.condI]:x.t==='sup'?[x.a,x.b]:[];
+function rawKnow(ctx){const{mk,r}=ctx,esc2=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  return mk.co.map((o,i)=>{const L=[],seen=new Set();
+    ctx.clues.forEach(x=>{if(x.t==='tip'||!clueStockOf(mk,x).includes(i))return;if(x.t==='earn'&&o.er[x.k]<r)return;const t=clueText(mk,x)[1];if(seen.has(t))return;seen.add(t);
+      L.push(x.t==='earn'&&o.er[x.k]===r?`<b class="up">이번 라운드</b> ${esc2(t)}`:esc2(t))});
+    ctx.bel.forEach(n=>{if(n.k==='e'&&n.i===i&&o.er[n.kk]>=r)L.push(`${esc2(claimText(mk,n))} <span class="bel">믿음 · ${esc2(ctx.srcName(n.src))}</span>`);
+      if(n.k==='s'&&n.i===i&&n.r===r)L.push(`루머: 이번 R ${n.d>0?'상승':'하락'} <span class="bel">믿음 · ${esc2(ctx.srcName(n.src))}</span>`)});
+    return L})}
+function tipChips(ctx){const{mk,r}=ctx,esc2=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const have={};
+  const items=ctx.tips.map(t=>{have[t.j]=1;return`<span class="kchip">${t.j===3?`헤드라인 「${esc2(t.txt)}」`:`${FS[t.j]} <b>${mWord(t.j,t.v)||'−'}</b>`} <small>${esc2(t.src)}</small></span>`});
+  ctx.bel.forEach(n=>{if(n.r!==r)return;if(n.k==='m'&&!have['b'+n.j]){have['b'+n.j]=1;items.push(`<span class="kchip bel2">${FS[n.j]} <b>${mWord(n.j,n.v)||'−'}</b> <small>믿음 · ${esc2(ctx.srcName(n.src))}</small></span>`)}
+    if(n.k==='n'&&!have.bn){have.bn=1;items.push(`<span class="kchip bel2">헤드라인 「${esc2(n.txt)}」 <small>믿음 · ${esc2(ctx.srcName(n.src))}</small></span>`)}});
+  const unk=[0,1,2,3].filter(j=>!have[j]).map(j=>j===3?'헤드라인':FS[j]);
+  return`<div class="kbar"><div class="klab">${r}R 내가 아는 것</div>${items.join('')||'<span class="mute">아직 없음</span>'}${unk.length?`<div class="mute" style="font-size:13px;margin-top:4px">모름: ${unk.join(', ')}</div>`:''}</div>`}
+function predRow(i,v){return`<div class="pred"><span class="mute">내 예측</span>${[[1,'▲ 오름','up'],[-1,'▼ 내림','dn'],[0,'· 모름','']].map(([d,l,c])=>`<button type="button" data-pred="${i}" data-d="${d}" class="${(v||0)===d?'on '+c:''}">${l}</button>`).join('')}</div>`}
+function bindPred(root,store,onSave){root.querySelectorAll('[data-pred]').forEach(b=>b.onclick=e=>{e.stopPropagation();const i=+b.dataset.pred,d=+b.dataset.d;if(d)store[i]=d;else delete store[i];onSave();
+  root.querySelectorAll(`[data-pred="${i}"]`).forEach(x=>{const dd=+x.dataset.d;x.className=(store[i]||0)===dd?'on '+(dd>0?'up':dd<0?'dn':''):''})})}
+function predScore(mk,pred,prev,np){const ids=Object.keys(pred||{});const hit=ids.filter(i=>Math.sign(np[i]-prev[i])===pred[i]).length;return{n:ids.length,hit}}
+function predTotal(mk,allPred,priceAt,lastR){let n=0,h=0;for(let r=1;r<=lastR;r++){const p=allPred[r];if(!p)continue;const s=predScore(mk,p,priceAt(r-1),priceAt(r));n+=s.n;h+=s.hit}return{n,h}}
+function reviewHtml(mk,lastR,priceAt,flowNet,imps){
+  const esc2=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  return Array.from({length:lastR},(_,k)=>{const r=k+1,e=mk.ev[r],late=mk.cfg.late&&r>mk.cfg.R-3;
+    return`<details class="rev"><summary><b>${r}R</b> ${e.m.map((v,j)=>`${FS[j]} ${mWord(j,v)||'−'}`).join(' · ')} · 「${esc2(e.news[2])}」</summary>${mk.co.map((o,i)=>{const ch=Math.round((priceAt(r)[i]/priceAt(r-1)[i]-1)*1000)/10;
+      const parts=pctParts(mk,r,i).map(([l,v])=>`${l} ${v>0?'+':''}${v}`).join(', ');
+      return`<div class="revl"><b>${esc2(o.n)}</b> <span class="${ch>0?'up':ch<0?'dn':''}">${ch>0?'+':''}${ch}%</span> <span class="mute">= ${parts||'변동 요인 없음'}${late?' (×1.5)':''}${imps&&imps(r,i)?`, 시세 영향 ${imps(r,i)>0?'+':''}${imps(r,i)}`:''}</span></div>`}).join('')}</details>`}).join('')}
+const COLLECT_CSS=`.kbar{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0}.klab{font-size:13px;font-weight:700;color:var(--mute);margin-bottom:6px}
+.kchip{display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border-radius:999px;background:light-dark(#f1ecf4,#231c29);font-size:14px}.kchip small{color:var(--mute);font-size:12px}.kchip.bel2{border:1px dashed var(--acc);background:transparent}
+.pred{grid-column:1/-1;display:flex;gap:6px;align-items:center;font-size:13px;margin-top:4px}.pred button{min-height:32px;font-size:13px;padding:0 10px;border-radius:16px}.pred button.on{background:var(--ink);color:var(--bg)}.pred button.on.up{background:var(--up);color:#fff;border-color:var(--up)}.pred button.on.dn{background:var(--dn);color:#fff;border-color:var(--dn)}
+.rev{border-top:1px solid var(--line);padding:8px 0}.rev summary{cursor:pointer;font-size:14px}.revl{font-size:14px;margin:4px 0 0 8px}`;
+
+/* ===== 온라인 v2 공용 로직 (사람 전용, DOM·Firebase 없음) ===== */
+const keyOf=c=>c.k==='m'?'m'+c.r+'-'+c.j:c.k==='n'?'n'+c.r:c.k==='e'?'e'+c.i+'-'+c.kk:c.k==='s'?'s'+c.r+'-'+c.i:'x';
+function claimOfClue(mk,x){
+  if(x.t==='tip'){const tv=tipValue(mk,x);return x.j===3?{k:'n',r:x.r,txt:tv.txt}:{k:'m',r:x.r,j:x.j,v:tv.v}}
+  if(x.t==='earn')return{k:'e',i:x.i,kk:x.k,g:mk.co[x.i].eg[x.k]};return null}
+function claimText(mk,c){
+  if(c.k==='m')return`${c.r}R ${F[c.j]} ${mWord(c.j,c.v)}`;
+  if(c.k==='n')return`${c.r}R 헤드라인 「${c.txt}」`;
+  if(c.k==='e'){const o=mk.co[c.i];return`${o.n} ${o.er[c.kk]}R ${earnLabel(o,c.kk)} ${earnRes(o,c.kk,c.g)}`}
+  if(c.k==='s')return`${c.r}R ${mk.co[c.i].n} ${c.d>0?'상승':'하락'}`;
+  return c.txt||''}
+function validClaim(mk,c){if(!c||typeof c!=='object')return false;const nc=mk.co.length,R=mk.cfg.R;
+  if(c.k==='m')return Number.isInteger(c.r)&&c.r>=1&&c.r<=R&&[0,1,2].includes(c.j)&&[-1,0,1].includes(c.v);
+  if(c.k==='n')return Number.isInteger(c.r)&&c.r>=1&&c.r<=R&&typeof c.txt==='string'&&NEWS.some(n=>n[2]===c.txt);
+  if(c.k==='e')return Number.isInteger(c.i)&&c.i>=0&&c.i<nc&&[0,1].includes(c.kk)&&typeof c.g==='boolean';
+  if(c.k==='s')return Number.isInteger(c.r)&&c.r>=1&&c.r<=R&&Number.isInteger(c.i)&&c.i>=0&&c.i<nc&&[-1,1].includes(c.d);
+  return false}
+function judgeClaim(mk,G,c){
+  const r=G.round;
+  if(c.k==='m')return c.r<r?(mk.ev[c.r].m[c.j]===c.v?1:-1):0;
+  if(c.k==='n')return c.r<r?(mk.ev[c.r].news[2]===c.txt?1:-1):0;
+  if(c.k==='e'){const o=mk.co[c.i];return o.er[c.kk]<r?(o.eg[c.kk]===c.g?1:-1):0}
+  if(c.k==='s'){if(c.r>=r||!G.price[c.r])return 0;const a=G.price[c.r-1][c.i],b=G.price[c.r][c.i];return Math.sign(b-a)===c.d?1:-1}
+  return null}
+function tipsOf(mk,p,r){const own={t:'tip',r,j:tipJ(mk,p.name,r)};const fk=(p.fakeTips||{})[r];if(fk&&fk.j===own.j)own.fake=fk;
+  return[own,...(p.extra||[]).filter(x=>x.t==='tip'&&x.r===r),...(p.buys||[]).filter(b=>b.r===r).flatMap(b=>[0,1,2,3].map(j=>({t:'tip',r,j})))]}
+function cluesNow(p,r,mk){return[...(mk.pub||[]).filter(o=>o.at<=r).map(o=>o.x),...(p.clues||[]).filter(o=>o.at<=r).map(o=>o.x),...(p.extra||[]).filter(x=>x.t!=='tip'),...(p.ach||[]).map(a=>a.item).filter(x=>x&&x.t!=='tip')]}
+const shortVal=(s,price)=>s?Math.max(0,s.q*(2*s.entry-price)):0;
+function assetOf(p,prices){return p.cash+p.sh.reduce((a,q,i)=>a+q*prices[i],0)+(p.shorts||[]).reduce((a,s,i)=>a+shortVal(s,prices[i]),0)}
+function newSelf(mk,name,gen){const nc=mk.co.length;
+  return{gen,name,round:1,cash:mk.cfg.start,sh:Array(nc).fill(0),cost:Array(nc).fill(0),shorts:Array(nc).fill(null),tot:[mk.cfg.start],ach:[],cs:0,fl:{},hd:Array(nc).fill(0),
+    buys:[],extra:[],notes:[],delta:Array(nc).fill(0),lastDelta:Array(nc).fill(0),used:{},fakeTips:{},seen:{},lastTipR:0,cardRes:[],clues:dealClues(mk,name),nid:0}}
+function addNote(S,c,src,r,msgId){S.nid=(S.nid||0)+1;S.notes.push({...c,src,at:r,id:S.nid,mid:msgId||null})}
+/* 사용자 매매 (S를 직접 바꾸고, 시장 집계용 증감을 돌려줌) */
+function tradeBuy(S,pr,i,q,r,prevPr){if((S.shorts||[])[i])return{err:'이 종목은 공매도 중이에요. 먼저 청산하세요.'};if(q<=0)return{err:'수량이 0이에요.'};
+  if(q*pr>S.cash)return{err:`현금이 부족해요. 최대 ${Math.floor(S.cash/pr)}주까지 살 수 있어요.`};
+  S.cash-=q*pr;S.sh[i]+=q;S.cost[i]+=q*pr;S.delta[i]+=q;if(prevPr&&pr/prevPr-1<=-0.1)S.fl.contra=1;return{b:q}}
+function tradeSell(S,pr,i,q){if(q<=0)return{err:'수량이 0이에요.'};if(q>S.sh[i])return{err:`보유 수량(${S.sh[i]}주)보다 많이 팔 수 없어요.`};
+  const avg=S.cost[i]/S.sh[i];if(pr<avg)S.fl.cut=1;S.cost[i]-=avg*q;S.cash+=q*pr;S.sh[i]-=q;S.delta[i]-=q;if(!S.sh[i])S.cost[i]=0;return{s:q}}
+function tradeShort(S,pr,i,q){if(S.sh[i]>0)return{err:'보유 중인 종목은 공매도할 수 없어요. 먼저 매도하세요.'};if(q<=0)return{err:'수량이 0이에요.'};
+  if(q*pr>S.cash)return{err:`담보가 부족해요. 최대 ${Math.floor(S.cash/pr)}주까지 공매도할 수 있어요.`};
+  const s=S.shorts[i];S.shorts[i]=s?{q:s.q+q,entry:Math.round((s.q*s.entry+q*pr)/(s.q+q))}:{q,entry:pr};S.cash-=q*pr;S.delta[i]-=q;return{s:q}}
+function tradeCover(S,pr,i){const s=(S.shorts||[])[i];if(!s)return{err:'공매도 포지션이 없어요.'};S.cash+=shortVal(s,pr);S.delta[i]+=s.q;S.shorts[i]=null;return{b:s.q}}
+/* 라운드 마감 처리 (내 것만) */
+function rewardFor(mk,S,m,r){
+  const R=rngOf(seedOf('RW|'+mk.cfg.seed+'|'+S.name+'|'+m.id)),pk=a=>a.length?a[Math.floor(R()*a.length)]:null;
+  const have=cluesNow(S,99,mk);const has=x=>have.some(h=>h.t===x.t&&h.i===x.i&&h.j===x.j&&h.k===x.k);const next=r+1;
+  if(m.rw.startsWith('tip')){if(next>mk.cfg.R)return null;let j=+m.rw[3];if(j===tipJ(mk,S.name,next))j=(j+1)%4;const x={t:'tip',r:next,j};S.extra.push(x);return x}
+  if(m.rw==='earn'){const x=pk(mk.co.flatMap((o,i)=>[0,1].map(k=>({t:'earn',i,k}))).filter(x=>mk.co[x.i].er[x.k]>r&&!has(x)));if(x){S.extra.push(x);return x}}
+  const x=pk(mk.co.flatMap((o,i)=>[0,1,2].map(j=>({t:o.coef[j]?'abs':'zero',i,j}))).filter(x=>!has(x)));if(x){S.extra.push(x);return x}return null}
+function closeMine(mk,S,r,np){
+  const got=[],notes=[];
+  (S.shorts||[]).forEach((s,i)=>{if(s&&np[i]>=2*s.entry){S.shorts[i]=null;notes.push(`${mk.co[i].n} 공매도가 강제 청산됐어요 (주가 2배 도달, 담보 전액 손실).`)}});
+  const tot=assetOf(S,np);S.tot[r]=tot;S.cs=S.cash/tot>=.9?(S.cs||0)+1:0;S.hd=S.hd.map((h,i)=>S.sh[i]>0?h+1:0);
+  if(mk.cfg.ach){const T=S.tot,S0=mk.cfg.start;
+    const cond={gain10:tot>=S0*1.1,gain50:tot>=S0*1.5,loss20:tot<=S0*.8,div:S.sh.filter(q=>q>0).length>=3,allin:S.sh.some((q,i)=>q*np[i]>=.7*tot),cash:S.cs>=3,contra:!!S.fl.contra,hold:S.hd.some(h=>h>=5),cut:!!S.fl.cut,
+      streak:r>=3&&T[r]>T[r-1]&&T[r-1]>T[r-2]&&T[r-2]>T[r-3]};
+    MS.forEach(m=>{if(cond[m.id]&&!S.ach.some(a=>a.id===m.id)){const a={id:m.id,r,item:rewardFor(mk,S,m,r)};S.ach.push(a);got.push(a)}})}
+  S.fl={};S.lastDelta=S.delta.slice();S.delta=Array(mk.co.length).fill(0);S.round=r+1;
+  return{got,notes}}
+/* 가격 확정 (누가 계산해도 같은 값) */
+function settleRound(mk,r,prev,flows,N){const net=mk.co.map((o,i)=>((flows&&flows[i]&&flows[i].b)||0)-((flows&&flows[i]&&flows[i].s)||0));
+  const st=stepPrices(mk,r,prev,net,N);return{prices:st.map(x=>x.p),imps:st.map(x=>x.imp),flow:mk.co.map((o,i)=>({b:(flows&&flows[i]&&flows[i].b)||0,s:(flows&&flows[i]&&flows[i].s)||0}))}}
+/* 견제 카드 */
+const CARD_DEF={track:{n:'매매 추적',d:'대상의 현재 보유 종목·공매도와 지난 라운드 매매를 봐요'},swap:{n:'제보 바꿔치기',d:'대상의 다음 라운드 사전 제보를 가짜로 바꿔요. 대상은 몰라요'},guard:{n:'보안 강화',d:'이번 라운드 동안 나를 노린 추적·바꿔치기를 막아요'},trace:{n:'역추적',d:'지금까지 나에게 카드를 쓴 사람과 카드를 알아내요'}};
+const CARD_SETS={mixed:{track:[30000,3],swap:[300000,1],guard:[30000,3],trace:[50000,1]},once:{track:[50000,1],swap:[300000,1],guard:[50000,1],trace:[50000,1]}};
+const cardCost=(mk,c)=>(CARD_SETS[mk.cfg.cards]||CARD_SETS.mixed)[c];
+const cardsLeft=(mk,S,c)=>cardCost(mk,c)[1]-((S.used||{})[c]||0);
+function makeFakeTip(mk,name,r){const j=tipJ(mk,name,r),e=mk.ev[r];
+  if(j===3){const pool=NEWS.filter(n=>n[2]!==e.news[2]);return{j,txt:pool[Math.floor(Math.random()*pool.length)][2]}}
+  const o=VALS[j].map(w=>wordV(j,w)).filter(v=>v!==e.m[j]);return{j,v:o[Math.floor(Math.random()*o.length)]}}
+/* 방 설정 기본값·추천값 */
+const DEFAULT_CFG={NC:6,H:3,R:12,T:4,start:500000,imp:2,late:true,lastTip:true,ach:true,cards:'mixed',info:'personal',org:'collect',buyPrice:250000,buyMax:2};
+function recoFor(n){const r=RECO(Math.max(3,n));return{NC:r.NC,H:r.H,R:r.R,T:r.T}}
+if(typeof module!=='undefined')module.exports={keyOf,claimOfClue,claimText,validClaim,judgeClaim,tipsOf,cluesNow,shortVal,assetOf,newSelf,addNote,tradeBuy,tradeSell,tradeShort,tradeCover,closeMine,settleRound,CARD_DEF,CARD_SETS,cardCost,cardsLeft,makeFakeTip,DEFAULT_CFG,recoFor};
+
+/* ===== 인사이더 거래소 온라인 (Firebase) ===== */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won=n=>Math.round(n).toLocaleString('ko-KR')+'원';
+const man=n=>(Math.round(n/1000)/10).toLocaleString('ko-KR')+'만';
+const pct=v=>v>0?`<span class="up">▲${v}%</span>`:v<0?`<span class="dn">▼${Math.abs(v)}%</span>`:`<span class="mute">0%</span>`;
+const mmss=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+const FBV='https://www.gstatic.com/firebasejs/10.12.2/';
+const RULES_TXT=JSON.stringify({rules:{rooms:{$room:{
+  state:{'.read':'auth != null','.write':'auth != null'},
+  players:{'.read':'auth != null',$uid:{'.write':'auth != null && auth.uid == $uid'}},
+  votes:{'.read':'auth != null','.write':'auth != null'},
+  chat:{'.read':'auth != null',$m:{'.write':'auth != null && !data.exists()'}},
+  dm:{$uid:{'.read':'auth != null && auth.uid == $uid',$m:{'.write':'auth != null && !data.exists()'}}},
+  priv:{$uid:{'.read':'auth != null && auth.uid == $uid','.write':'auth != null && auth.uid == $uid'}},
+  flow:{'.read':'auth != null','.write':'auth != null'},
+  hold:{'.read':'auth != null',$uid:{'.write':'auth != null && auth.uid == $uid'}},
+  guard:{'.read':'auth != null',$uid:{'.write':'auth != null && auth.uid == $uid'}},
+  fx:{$uid:{'.read':'auth != null && auth.uid == $uid','.write':'auth != null'}},
+  cardlog:{$uid:{'.read':'auth != null && auth.uid == $uid',$m:{'.write':'auth != null && !data.exists()'}}}
+}}}},null,2);
+$('#rulesTxt').textContent=RULES_TXT;
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const b64e=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d=s=>decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
+const hashGet=k=>{const m=location.hash.match(new RegExp('[#&]'+k+'=([\\w-]+)'));return m?m[1]:null};
+const VIEWS=['cfgView','lobbyView','waitView','game'];
+const show=id=>{VIEWS.forEach(v=>$('#'+v).hidden=v!==id);$('#ticker').hidden=id!=='game';$('#bar').hidden=id!=='game'};
+let toastT=null;function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,3500)}
+function copyText(t,btn,label){const ok=()=>{if(btn){btn.textContent='복사됨';setTimeout(()=>btn.textContent=label,2000)}};
+  const fb=()=>{openModal(`<h2>복사</h2><p class="mute" style="margin:0">길게 눌러 복사하세요.</p><textarea readonly style="width:100%;min-height:110px;margin:8px 0">${esc(t)}</textarea><button class="go" id="mOk" type="button">닫기</button>`);$('#mOk').onclick=closeModal};
+  try{navigator.clipboard.writeText(t).then(ok,fb)}catch(e){fb()}}
+function openModal(h){$('#mBody').innerHTML=h;$('#modal').hidden=false}
+function closeModal(){$('#modal').hidden=true}
+
+/* ---------- 서버 설정 ---------- */
+let CFG=null;
+{const h=hashGet('cfg');if(h){try{CFG=JSON.parse(b64d(h));LS.set('ix2-cfg',CFG)}catch(e){}}if(!CFG)CFG=LS.get('ix2-cfg')}
+$('#rulesCopy').onclick=()=>copyText(RULES_TXT,$('#rulesCopy'),'규칙 복사');
+$('#cfgSave').onclick=()=>{
+  const t=$('#cfgIn').value,c={};let m;const re=/(\w+)\s*:\s*["']([^"']*)["']/g;while(m=re.exec(t))c[m[1]]=m[2];
+  if($('#dbIn').value.trim())c.databaseURL=$('#dbIn').value.trim();
+  if(!c.apiKey||!c.projectId){$('#cfgMsg').textContent='apiKey와 projectId를 찾지 못했어요. 설정 코드를 통째로 붙여넣어 주세요.';return}
+  if(!c.databaseURL){$('#cfgMsg').textContent='databaseURL이 없어요. Realtime Database 화면 위쪽의 주소를 아래 칸에 넣어 주세요.';return}
+  CFG={apiKey:c.apiKey,authDomain:c.authDomain||c.projectId+'.firebaseapp.com',databaseURL:c.databaseURL,projectId:c.projectId,appId:c.appId||''};
+  LS.set('ix2-cfg',CFG);location.reload()};
+$('#resetCfg').onclick=e=>{e.preventDefault();LS.del('ix2-cfg');location.hash='';location.reload()};
+
+/* ---------- 상태 ---------- */
+let fb=null,db=null,uid=null,off=0,room=null,ST=null,PL={},VT={},CH=[],DM=[],unsub=[],tickT=null,lastAdv=0,lastSeenChat=0,draft='',tab='market';
+let mk=null,mkKey='',S=null,lastCardLogN=0,shownReveal=0;
+const now=()=>Date.now()+off;
+const R_=p=>fb.ref(db,`rooms/${room}/${p}`);
+const nameOf=u=>(PL[u]&&PL[u].name)||(ST&&ST.roster&&ST.roster[u])||'?';
+const isHost=()=>ST&&ST.host===uid;
+const roster=()=>Object.keys((ST&&ST.roster)||{});
+const online=u=>PL[u]&&PL[u].online!==false;
+const Gv=()=>{const r=Math.min(ST.round||1,mk.cfg.R+1),price=[mk.init];for(let k=1;k<r;k++)price.push(ST.prices[k]);return{round:ST.phase==='end'?Math.max(r,(ST.lastR||0)+1):r,price,imps:ST.imps||[],flows:ST.flows||[]}};
+const curPrice=()=>{const g=Gv();return g.price[g.price.length-1]};
+const lastR=()=>Gv().price.length-1;
+const done=()=>ST&&ST.phase==='end';
+const sKey=()=>`ix2-${room}-${uid}-${ST.gen}`;
+function saveS(pub){if(!S)return;LS.set(sKey(),S);if(!pub)return;
+  const tt={};S.tot.forEach((v,r)=>{if(r&&v!=null)tt[r]=Math.round(v)});
+  fb.update(R_('players/'+uid),{total:Math.round(assetOf(S,curPrice())),totals:tt,gen:ST.gen}).catch(()=>{});
+  fb.set(R_('hold/'+uid),{gen:ST.gen,sh:S.sh,shorts:S.shorts.map(s=>s?s.q:0),last:S.lastDelta}).catch(()=>{});
+  fb.set(R_('priv/'+uid),S).catch(()=>{})}
+
+async function boot(){
+  if(!CFG){show('cfgView');$('#status').textContent='서버 설정 필요';return}
+  try{const[app,auth,dbm]=await Promise.all([import(FBV+'firebase-app.js'),import(FBV+'firebase-auth.js'),import(FBV+'firebase-database.js')]);
+    fb={...dbm,...auth};const a=app.initializeApp(CFG);db=dbm.getDatabase(a);const au=auth.getAuth(a);
+    await auth.signInAnonymously(au);uid=au.currentUser.uid;dbm.onValue(dbm.ref(db,'.info/serverTimeOffset'),s=>{off=s.val()||0})}
+  catch(e){show('cfgView');$('#cfgMsg').textContent='서버 연결 실패: '+(e.code||e.message)+' — 익명 로그인 사용 설정과 databaseURL을 확인하세요.';$('#status').textContent='연결 실패';return}
+  $('#status').textContent='접속됨';
+  const last=LS.get('ix2-last')||{};$('#nmIn').value=last.name||'';
+  const hr=hashGet('room');$('#roomIn').value=(hr||last.room||'').toUpperCase();
+  show('lobbyView');
+  if(last.room&&last.name&&(!hr||hr.toUpperCase()===last.room))enter(last.room,last.name)}
+$('#createBtn').onclick=async()=>{const nm=$('#nmIn').value.trim().slice(0,10);if(!nm){$('#lobMsg').textContent='이름을 넣어 주세요.';return}
+  const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<5;i++)c+=A[Math.floor(Math.random()*A.length)];
+  await fb.set(fb.ref(db,`rooms/${c}/state`),{phase:'lobby',host:uid,gen:1,cfg:{...DEFAULT_CFG,seed:''},round:0});enter(c,nm)};
+$('#joinBtn').onclick=()=>{const nm=$('#nmIn').value.trim().slice(0,10),c=$('#roomIn').value.trim().toUpperCase();if(!nm||!c){$('#lobMsg').textContent='이름과 방 코드를 넣어 주세요.';return}enter(c,nm)};
+async function enter(c,nm){
+  const st=await fb.get(fb.ref(db,`rooms/${c}/state`)).catch(()=>null);
+  if(!st||!st.exists()){$('#lobMsg').textContent='그런 방이 없어요.';LS.del('ix2-last');return}
+  const pls=(await fb.get(fb.ref(db,`rooms/${c}/players`))).val()||{};
+  if(Object.entries(pls).some(([u,p])=>u!==uid&&p&&p.name===nm)){$('#lobMsg').textContent='이 방에 같은 이름이 있어요. 다른 이름으로 들어와 주세요.';return}
+  const s0=st.val();if(s0.phase!=='lobby'&&s0.roster&&!s0.roster[uid]&&Object.values(s0.roster).includes(nm)){$('#lobMsg').textContent='게임 중인 이름이에요. 원래 쓰던 기기·브라우저로 들어와 주세요.';return}
+  room=c;LS.set('ix2-last',{room:c,name:nm});
+  const me=fb.ref(db,`rooms/${c}/players/${uid}`),prev=(await fb.get(me)).val();
+  await fb.update(me,{name:nm,online:true,...(prev&&prev.joinedAt?{}:{joinedAt:fb.serverTimestamp()})});
+  fb.onDisconnect(fb.ref(db,`rooms/${c}/players/${uid}/online`)).set(false);
+  unsub.forEach(u=>u());unsub=[
+    fb.onValue(R_('state'),s=>{ST=s.val();onState()}),
+    fb.onValue(R_('players'),s=>{PL=s.val()||{};onPlayers()}),
+    fb.onValue(R_('votes'),s=>{VT=s.val()||{};checkVotes();if(S&&tab==='ctrl')render()}),
+    fb.onValue(fb.query(R_('chat'),fb.limitToLast(200)),s=>{CH=Object.entries(s.val()||{}).map(([id,m])=>({...m,id}));onChat()}),
+    fb.onValue(fb.query(R_('dm/'+uid),fb.limitToLast(200)),s=>{DM=Object.entries(s.val()||{}).map(([id,m])=>({...m,id,dm:true}));onChat()}),
+    fb.onValue(R_('fx/'+uid),s=>{const v=s.val()||{};if(S){S.fakeTips={};Object.entries(v).forEach(([r,f])=>{if(f&&f.gen===ST.gen)S.fakeTips[r]=f})}}),
+    fb.onValue(R_('cardlog/'+uid),s=>{const L=Object.values(s.val()||{}).filter(x=>ST&&x.gen===ST.gen);const bl=L.filter(x=>x.blocked);if(bl.length>lastCardLogN&&lastCardLogN>=0&&S)toast('보안 강화가 누군가의 작전을 막았어요.');lastCardLogN=bl.length})];
+  clearInterval(tickT);tickT=setInterval(tick,1000);history.pushState({g:1},'')}
+window.addEventListener('popstate',()=>{if(!room)return;history.pushState({g:1},'');openModal(`<h2>게임에서 나갈까요?</h2><p>진행 상황은 저장돼요. 같은 기기·브라우저로 다시 열면 이어서 할 수 있어요.</p><div class="row"><button type="button" id="mStay">계속하기</button><button type="button" class="go" id="mLeave" style="margin:0">방 나가기</button></div>`);
+  $('#mStay').onclick=closeModal;$('#mLeave').onclick=()=>{LS.del('ix2-last');location.hash=location.hash.replace(/&?room=[\w-]+/,'');location.reload()}});
+
+/* ---------- 상태 변화 ---------- */
+function ensureMarket(){const k=ST.gen+'|'+ST.cfg.seed;if(k!==mkKey){mk=makeMarket({...ST.cfg,N:roster().length||1});mkKey=k}}
+async function onState(){
+  if(!ST)return;
+  if(ST.phase==='lobby'){S=null;show('waitView');paintWait();return}
+  ensureMarket();
+  if(!ST.roster||!ST.roster[uid]){show('waitView');$('#wMsg').textContent='게임이 이미 시작돼서 관전만 가능해요. 채팅은 할 수 있어요.';paintWait();return}
+  if(!S||S.gen!==ST.gen){let saved=LS.get(sKey());if(!saved){const pv=await fb.get(R_('priv/'+uid)).catch(()=>null);saved=pv&&pv.val();if(saved&&saved.gen!==ST.gen)saved=null}
+    S=saved||newSelf(mk,ST.roster[uid],ST.gen);S.fakeTips=S.fakeTips||{};S.seen=S.seen||{};S.notes=S.notes||[];S.cardRes=S.cardRes||[];
+    ['extra','buys','ach'].forEach(k=>S[k]=S[k]||[]);S.shorts=(S.shorts||[]).length?S.shorts:Array(mk.co.length).fill(null);
+    S.shorts=S.shorts.map(x=>x||null);if(!saved)tab='market';lastSeenChat=Math.max(0,...CH.concat(DM).map(m=>m.ts||0));shownReveal=S.round-1;$('#wChat').innerHTML='';show('game')}
+  syncRounds();grantLastTip();render()}
+function onPlayers(){if(!ST)return;if(ST.phase==='lobby'){paintWait();return}grantLastTip();if(S&&(tab==='rank'||tab==='ctrl'))render();else if(S)renderHead()}
+function syncRounds(){
+  let last=0,got=[],notes=[];
+  while(S.round<=mk.cfg.R&&ST.prices&&ST.prices[S.round]){const r=S.round;const res=closeMine(mk,S,r,ST.prices[r]);got=got.concat(res.got);notes=notes.concat(res.notes);last=r}
+  if(last){saveS(true);if(last>shownReveal){shownReveal=last;revealModal(last,got,notes)}}}
+function grantLastTip(){
+  if(!S||!mk.cfg.lastTip||done())return;const r=ST.round;if(r<2||S.lastTipR>=r)return;
+  const ids=roster();const vals=ids.map(u=>PL[u]&&PL[u].gen===ST.gen&&PL[u].totals?PL[u].totals[r-1]:undefined);if(vals.some(v=>v===undefined))return;
+  S.lastTipR=r;const mine=vals[ids.indexOf(uid)],min=Math.min(...vals);
+  if(mine===min){const own=tipJ(mk,S.name,r);const j=(own+1+Math.floor(Math.random()*3))%4;S.extra.push({t:'tip',r,j});saveS(false);toast('꼴찌 보너스: 이번 라운드 지표 제보를 하나 더 받았어요.');render()}else saveS(false)}
+
+/* ---------- 라운드 진행 ---------- */
+async function tick(){
+  drawClock();if(!ST||ST.phase!=='run'||!mk)return;
+  if(!ST.paused&&now()>=ST.endsAt+1500&&Date.now()-lastAdv>3000){lastAdv=Date.now();const r=ST.round,gen=ST.gen;
+    const fl=(await fb.get(R_(`flow/${gen}/${r}`)).catch(()=>null));const flows=fl&&fl.val()||[];
+    fb.runTransaction(R_('state'),s=>{if(!s||s.phase!=='run'||s.paused||s.round!==r||s.gen!==gen||now()<s.endsAt+1500)return;
+      const prev=r===1?mk.init:s.prices[r-1];const st=settleRound(mk,r,prev,flows,Object.keys(s.roster).length);
+      s.prices=s.prices||{};s.imps=s.imps||{};s.flows=s.flows||{};s.prices[r]=st.prices;s.imps[r]=st.imps;s.flows[r]=st.flow;s.lastR=r;
+      if(r>=s.cfg.R){s.round=r+1;s.phase='end'}else{s.round=r+1;s.endsAt=now()+s.cfg.T*60000}return s})}
+  checkVotes()}
+function drawClock(){const c=$('#clk');if(!ST||!mk||ST.phase==='lobby'){c.textContent='';return}
+  if(done()){c.textContent=ST.stopped?'게임 중단됨':'장 마감';$('#skipBtn').hidden=true;return}
+  $('#skipBtn').hidden=false;const rem=ST.paused?ST.remain:ST.endsAt-now();
+  c.innerHTML=`${ST.round}R / ${mk.cfg.R}<span class="num">${ST.paused?'일시정지':mmss(rem)}</span>`;
+  const sv=activeVotes().find(([,v])=>v.type==='skip');$('#skipBtn').textContent=sv?`스킵 ${Object.keys(sv[1].yes||{}).length}/${needFor('skip')}`:'스킵 투표'}
+const canTrade=()=>ST&&ST.phase==='run'&&!ST.paused&&now()<ST.endsAt&&S&&S.round===ST.round;
+async function pushFlow(i,d){if(!d.b&&!d.s)return;const r=ST.round;await fb.runTransaction(R_(`flow/${ST.gen}/${r}/${i}`),x=>{x=x||{b:0,s:0};x.b=(x.b||0)+(d.b||0);x.s=(x.s||0)+(d.s||0);return x}).catch(()=>{})}
+
+/* ---------- 진행자·투표 ---------- */
+const act={
+  pause:()=>fb.runTransaction(R_('state'),s=>{if(!s||s.phase!=='run'||s.paused)return;s.paused=true;s.remain=Math.max(0,s.endsAt-now());return s}),
+  resume:()=>fb.runTransaction(R_('state'),s=>{if(!s||!s.paused)return;s.paused=false;s.endsAt=now()+s.remain;return s}),
+  extend:()=>fb.runTransaction(R_('state'),s=>{if(!s||s.phase!=='run')return;if(s.paused)s.remain+=60000;else s.endsAt+=60000;return s}),
+  skip:()=>fb.runTransaction(R_('state'),s=>{if(!s||s.phase!=='run'||s.paused)return;s.endsAt=Math.min(s.endsAt,now());return s}),
+  host:t=>fb.update(R_('state'),{host:t}),
+  stop:()=>fb.runTransaction(R_('state'),s=>{if(!s||s.phase!=='run')return;s.phase='end';s.stopped=true;return s}),
+  restart:()=>fb.runTransaction(R_('state'),s=>{if(!s||s.phase!=='end')return;return{phase:'lobby',host:s.host,gen:(s.gen||1)+1,cfg:{...s.cfg,seed:''},round:0}})};
+const VLABEL={pause:'일시정지',resume:'재개',host:'진행자 교체',skip:'남은 시간 스킵'};
+const voters=()=>ST&&ST.phase!=='lobby'?roster():Object.keys(PL);
+const needFor=t=>t==='skip'?Math.max(1,voters().filter(online).length):Math.floor(voters().length/2)+1;
+const activeVotes=()=>Object.entries(VT).filter(([id,v])=>!v.done&&v.at&&now()-v.at<90000&&(v.gen===undefined||v.gen===(ST&&ST.gen))&&(v.type!=='skip'||v.round===(ST&&ST.round)));
+function newVote(type,target){const ex=activeVotes().find(([,v])=>v.type===type&&(v.target||null)===(target||null));if(ex){castVote(ex[0],true);return}
+  fb.push(R_('votes'),{type,target:target||null,by:uid,at:fb.serverTimestamp(),gen:ST.gen,round:ST.round||0,yes:{[uid]:true}})}
+const castVote=(id,y)=>fb.update(R_('votes/'+id),{[`yes/${uid}`]:y?true:null,[`no/${uid}`]:y?null:true});
+function checkVotes(){if(!ST)return;activeVotes().forEach(([id,v])=>{const y=Object.keys(v.yes||{}).filter(u=>voters().includes(u)).length;
+  if(y>=needFor(v.type)){fb.runTransaction(R_('votes/'+id+'/done'),d=>d?undefined:true).then(r=>{if(r.committed)act[v.type](v.target)})}})}
+$('#skipBtn').onclick=()=>{if(!ST||ST.phase!=='run')return;newVote('skip');toast('스킵에 찬성했어요. 모두 찬성하면 바로 마감돼요.')};
+
+/* ---------- 대기실 ---------- */
+const CFG_FIELDS=[['NC','종목 수',[4,5,6,7],v=>v+'개'],['H','비밀 정보 장수',[1,2,3,4,5,6],v=>v+'장'],['R','라운드 수',[6,8,10,12,15,20],v=>v+'라운드'],['T','라운드 시간',[1,2,3,4,5,6,8,10],v=>v+'분'],
+  ['start','시작 자금',[300000,500000,1000000],v=>man(v)+'원'],['imp','시세 영향',[0,1,2,3],v=>['끔','약','보통','강'][v]],['cards','견제 카드',['mixed','once','off'],v=>({mixed:'혼합형',once:'전부 1회',off:'끔'})[v]],['info','정보 방식',['personal','hybrid'],v=>({personal:'개인 지급',hybrid:'혼합(구조 공개)'})[v]],['org','정리 도움',['collect','calc','off'],v=>({collect:'모아보기',calc:'계산형',off:'끔'})[v||'collect']]];
+const CFG_FLAGS=[['late','후반 변동성 확대'],['lastTip','꼴찌 추가 제보'],['ach','히든 업적']];
+function paintWait(){
+  $('#wCode').textContent=room||'';const ids=Object.keys(PL).sort((a,b)=>(PL[a].joinedAt||0)-(PL[b].joinedAt||0));const gen=ST&&ST.gen;
+  $('#wList').innerHTML=ids.map(u=>{const rd=PL[u].ready===gen;return`<li><b class="num">${rd?'<span class="up">준비</span>':'<span class="mute">대기</span>'}</b><span>${online(u)?'':'<span class="mute">(오프라인)</span> '}${esc(PL[u].name)}${u===uid?' (나)':''}</span><span class="mute">${ST&&ST.host===u?'방장':''}</span></li>`}).join('');
+  const lob=ST&&ST.phase==='lobby';$('#readyBtn').hidden=!lob;
+  if(lob){const me=PL[uid];const rd=me&&me.ready===gen;$('#readyBtn').textContent=rd?'준비 취소':'준비 완료';$('#readyBtn').style.background=rd?'var(--card)':'';$('#readyBtn').style.color=rd?'var(--ink)':''}
+  const on=ids.filter(online),allReady=on.length>=2&&on.every(u=>PL[u].ready===gen);
+  $('#hostBox').innerHTML=lob&&isHost()?`<div class="row" style="margin-top:10px"><button type="button" class="go" id="startBtn" style="margin:0"${allReady?'':' disabled'}>게임 시작</button><button type="button" id="forceBtn" style="flex:0 0 auto">강제 시작</button></div><p class="hint">${allReady?'모두 준비됐어요.':`준비 ${on.filter(u=>PL[u].ready===gen).length}/${on.length}명 · 강제 시작은 준비 안 한 사람도 포함해서 시작해요.`}</p>`:'';
+  if($('#startBtn')){$('#startBtn').onclick=()=>startGame(false);$('#forceBtn').onclick=()=>{const b=$('#forceBtn');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='한 번 더 눌러 시작';return}startGame(true)}}
+  const c=ST&&ST.cfg||DEFAULT_CFG,ed=lob&&isHost();
+  $('#cfgBox').innerHTML=`<h2>방 설정</h2>${ed?`<button type="button" id="recoBtn" style="width:100%;margin-bottom:10px">지금 인원(${on.length}명)에 맞는 추천값 적용</button>`:''}
+  <div class="grid2">${CFG_FIELDS.map(([k,l,opts,fmt])=>`<div><label for="cf_${k}">${l}</label>${ed?`<select id="cf_${k}" data-k="${k}">${opts.map(o=>`<option value="${o}"${String(c[k]??(k==='cards'?'off':''))===String(o)?' selected':''}>${fmt(o)}</option>`).join('')}</select>`:`<div><b>${fmt(c[k]??(k==='cards'?'off':''))}</b></div>`}</div>`).join('')}</div>
+  ${CFG_FLAGS.map(([k,l])=>ed?`<label class="chk"><input type="checkbox" data-f="${k}"${c[k]?' checked':''}>${l}</label>`:`<div class="mute">${l}: <b>${c[k]?'켬':'끔'}</b></div>`).join('')}
+  <div class="fld" style="margin-top:8px"><label for="cf_seed">시드 (비우면 랜덤)</label>${ed?`<input id="cf_seed" style="width:100%" value="${esc(c.seed||'')}" placeholder="같은 시드 = 같은 시장">`:`<div>${c.seed?esc(c.seed):'랜덤'}</div>`}</div>
+  <p class="hint">공매도, 독점 정보 구매(${man(c.buyPrice||250000)}원 × ${c.buyMax||2}회), 정보 노트와 정리 화면은 항상 켜져 있어요.</p>`;
+  if(ed){$('#cfgBox').onchange=e=>{const t=e.target;const up={};if(t.dataset.k){const k=t.dataset.k,v=t.value;up['cfg/'+k]=['cards','info','org'].includes(k)?(v==='off'&&k!=='org'?null:v):+v}if(t.dataset.f)up['cfg/'+t.dataset.f]=t.checked;if(t.id==='cf_seed')up['cfg/seed']=t.value.trim().slice(0,20);fb.update(R_('state'),up)};
+    $('#recoBtn').onclick=()=>{const r=recoFor(on.length);fb.update(R_('state'),{'cfg/NC':r.NC,'cfg/H':r.H,'cfg/R':r.R,'cfg/T':r.T})}}
+  if(!$('#wChat #msgs')){$('#wChat').innerHTML=chatHtml(true);bindChat($('#wChat'))}else{const bx=$('#wChat #msgs');bx.innerHTML=msgsHtml();bx.scrollTop=bx.scrollHeight}}
+$('#readyBtn').onclick=()=>{if(!ST)return;const rd=PL[uid]&&PL[uid].ready===ST.gen;fb.update(R_('players/'+uid),{ready:rd?0:ST.gen})};
+$('#invCopy').onclick=()=>copyText(location.origin+location.pathname+'#cfg='+b64e(JSON.stringify(CFG))+'&room='+room,$('#invCopy'),'초대 링크 복사');
+async function startGame(force){
+  const ids=Object.keys(PL).filter(u=>online(u)&&(force||PL[u].ready===ST.gen));if(ids.length<2){$('#wMsg').textContent='2명 이상이어야 시작할 수 있어요.';return}
+  const rs={};ids.forEach(u=>rs[u]=PL[u].name);const seed=(ST.cfg.seed||'')||(Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36));
+  await fb.update(R_('state'),{phase:'run',roster:rs,'cfg/seed':seed,round:1,paused:false,stopped:null,prices:null,imps:null,flows:null,lastR:0,endsAt:now()+(ST.cfg.T||4)*60000})}
+
+/* ---------- 화면 공통 ---------- */
+let TGT=null;const P=()=>TGT||$('#panel');const WIDE=matchMedia('(min-width:1100px)');let sideKey='',forceSide=false;
+WIDE.addEventListener('change',()=>{if(WIDE.matches&&tab==='talk')tab='market';sideKey='';render()});
+function rankList(){return roster().map(u=>({u,v:u===uid?assetOf(S,curPrice()):(PL[u]&&PL[u].gen===ST.gen&&PL[u].total)||mk.cfg.start})).sort((a,b)=>b.v-a.v)}
+function renderHead(){
+  if(!S||!mk)return;const p=curPrice(),lr=lastR(),last=lr>0?p.map((v,i)=>Math.round((v/Gv().price[lr-1][i]-1)*1000)/10):p.map(()=>0);
+  $('#status').textContent=`${S.name} · ${done()?(ST.stopped?'중단':'장 마감'):ST.round+' / '+mk.cfg.R+' 라운드'} · 방장 ${nameOf(ST.host)}`;
+  const tk=mk.co.map((c,i)=>`<span>${esc(c.n)} <b class="num">${p[i].toLocaleString('ko-KR')}</b> ${pct(last[i])}</span>`).join('');
+  if($('#ticker').dataset.k!==tk){$('#ticker').innerHTML=`<div>${tk}${tk}</div>`;$('#ticker').dataset.k=tk}
+  const tot=assetOf(S,p);$('#sCash').textContent=man(S.cash);$('#sStock').textContent=man(tot-S.cash);$('#sTotal').textContent=man(tot);
+  const rl=rankList();$('#sRank').textContent=`${rl.findIndex(x=>x.u===uid)+1} / ${rl.length}`;
+  const unread=CH.concat(DM).filter(m=>(m.ts||0)>lastSeenChat&&m.from!==uid).length;
+  const al=[];const nv=activeVotes().filter(([,v])=>!(v.yes&&v.yes[uid])&&!(v.no&&v.no[uid])).length;if(nv)al.push(`진행 중인 투표 ${nv}건 — '진행·방법' 탭`);
+  if(!done()&&mk.pub.filter(o=>o.at===ST.round).length)al.push(`공개 기업 리포트에 새 정보 — '정보·정리' 탭`);
+  if(ST.paused)al.push('일시정지 중이에요');
+  $('#alerts').innerHTML=al.map(a=>`<div class="alert">${a}</div>`).join('');
+  const T=[['market','시세·매매'],['intel','정보·정리'],...(WIDE.matches?[]:[['talk',(mk.cfg.cards&&!done()?'채팅·작전':'채팅')+(unread&&tab!=='talk'?`<span class="badge">${unread}</span>`:'')]]),['rank','순위·기록'],['ctrl','진행·방법']];
+  $('#tabs').innerHTML=T.map(([k,l])=>`<button role="tab" data-t="${k}" aria-selected="${k===tab}">${l}</button>`).join('');drawClock()}
+function sub(ids){P().innerHTML=ids.map(k=>`<div id="sec_${k}"></div>`).join('');return ids}
+function withT(id,fn){TGT=$('#sec_'+id)||$('#'+id);try{fn()}finally{TGT=null}}
+function jump(L){return`<div class="jump">${L.map(([k,l])=>`<button type="button" data-jump="${k}">${l}</button>`).join('')}</div>`}
+const LV=()=>!mk.cfg.org||mk.cfg.org==='collect'?'collect':mk.cfg.org;
+const VIEW={
+  market,
+  intel(){const L=done()||LV()==='off'?[['note','정보 노트'],['info','비밀 정보']]:[['org','이번 라운드 정리'],['note','정보 노트'],['info','비밀 정보']];
+    P().innerHTML=jump(L)+L.map(([k])=>`<div id="sec_${k}"></div>`).join('');const fns={org,note,info};L.forEach(([k])=>withT('sec_'+k,fns[k]));bindJump()},
+  talk(){const L=['chat',...(mk.cfg.cards&&!done()?['cards']:[])];P().innerHTML=(L.length>1?jump([['chat','채팅'],['cards','작전']]):'')+L.map(k=>`<div id="sec_${k}"></div>`).join('');withT('sec_chat',chat);if(L[1])withT('sec_cards',cards);bindJump()},
+  rank(){P().innerHTML=jump([['rank','순위'],['hist','시장 기록']])+'<div id="sec_rank"></div><div id="sec_hist"></div>';withT('sec_rank',rank);withT('sec_hist',hist);bindJump()},
+  ctrl(){P().innerHTML='<div id="sec_ctrl"></div><div id="sec_howto"></div>';withT('sec_ctrl',ctrl);withT('sec_howto',howto)}};
+function bindJump(){document.querySelectorAll('#panel [data-jump]').forEach(b=>b.onclick=()=>{const el=$('#sec_'+b.dataset.jump);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})})}
+function renderSide(){const sd=$('#side');if(!WIDE.matches){sd.hidden=true;sd.innerHTML='';sideKey='';return}sd.hidden=false;
+  const k=ST.gen+'|'+ST.round+'|'+ST.phase;if(k!==sideKey||forceSide||!$('#sideChat')){sideKey=k;forceSide=false;sd.innerHTML='<div id="sideChat"></div><div id="sideOps"></div>';withT('sideChat',chat);const bx=$('#msgs');if(bx)bx.scrollTop=bx.scrollHeight}
+  withT('sideOps',()=>{if(mk.cfg.cards&&!done())cards();else P().innerHTML=''})}
+function render(){if(!S||!mk||ST.phase==='lobby')return;if(!VIEW[tab])tab='market';if(WIDE.matches&&tab==='talk')tab='market';renderHead();VIEW[tab]();renderSide()}
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;render()}};
+function clueCard(x,tag,cls){const[a,b]=clueText(mk,x);return`<div class="doc ${cls||''}"><small>${tag?tag+' · ':''}${esc(a)}</small>${esc(b)}${x.t==='tip'||x.t==='earn'?` <button type="button" class="cp" data-share='${esc(JSON.stringify(x))}'>채팅으로 공유</button>`:''}</div>`}
+function spark(i){const pts=Gv().price.map(r=>r[i]);if(pts.length<2)return'<svg aria-hidden="true"></svg>';
+  const mx=Math.max(...pts),mn=Math.min(...pts),rg=mx-mn||1,d=pts.map((v,k)=>`${(k/(pts.length-1)*100).toFixed(1)},${(28-(v-mn)/rg*24).toFixed(1)}`).join(' ');
+  return`<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${d}" fill="none" stroke="${pts.at(-1)>=pts[0]?'var(--up)':'var(--dn)'}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`}
+
+/* ---------- 정리 도우미 ---------- */
+const arrow=v=>v>0?'<b class="up">▲</b>':v<0?'<b class="dn">▼</b>':'<span class="mute">·</span>';
+function knownTips(r){const out={};const add=(t,src)=>{if(out[t.j]===undefined){const tv=tipValue(mk,t);out[t.j]={src,v:tv.v,txt:tv.txt}}};const ts=tipsOf(mk,S,r);add(ts[0],'제보');S.extra.filter(x=>x.t==='tip'&&x.r===r).forEach(x=>add(x,'보너스'));if(S.buys.some(b=>b.r===r))[0,1,2,3].forEach(j=>add({t:'tip',r,j},'구매'));return out}
+function certain(r){const K={c:{},cSrc:{},e:{},lag:false,cond:false,sup:false};const cl=cluesNow(S,r,mk);
+  cl.forEach(x=>{if(x.t==='abs'){K.c[x.i+'-'+x.j]=mk.co[x.i].coef[x.j];K.cSrc[x.i+'-'+x.j]='리서치'}if(x.t==='zero'){K.c[x.i+'-'+x.j]=0;K.cSrc[x.i+'-'+x.j]='리서치'}if(x.t==='earn')K.e[x.i+'-'+x.k]=mk.co[x.i].eg[x.k];if(x.t==='lag')K.lag=true;if(x.t==='cond')K.cond=true;if(x.t==='sup')K.sup=true});
+  let ch=true;while(ch){ch=false;cl.filter(x=>x.t==='rel').forEach(x=>{const a=x.i+'-'+x.j,b=x.i2+'-'+x.j;if(K.c[a]!==undefined&&K.c[b]===undefined){K.c[b]=mk.co[x.i2].coef[x.j];K.cSrc[b]='비교 단서로 계산';ch=true}if(K.c[b]!==undefined&&K.c[a]===undefined){K.c[a]=mk.co[x.i].coef[x.j];K.cSrc[a]='비교 단서로 계산';ch=true}})}
+  K.cl=cl;return K}
+function newsAffects(txt){const nw=NEWS.find(x=>x[2]===txt);if(!nw)return[];const out=[];mk.co.forEach((o,i)=>{let d=0,why='';if(nw[0]==='*'){d=Math.sign(nw[1]);why='시장 전체'}else if(nw[0]===o.k){d=Math.sign(nw[1]);why='관련 업종'}if(nw[3]&&nw[3][o.k]){d=d||Math.sign(nw[3][o.k]);why=why||'파급'}if(d)out.push({i,d,why})});return out}
+function believed(r){const G=Gv();return S.notes.filter(n=>n.belief&&judgeClaim(mk,G,n)===0&&((n.k==='m'||n.k==='n'||n.k==='s')?n.r===r:n.k==='e'))}
+const belTag=n=>`<span class="bel">믿음 · ${esc(n.src)}</span>`;
+function stockKnow(r){const K=certain(r),tk=knownTips(r);
+  return mk.co.map((o,i)=>{const L=[];
+    for(let j=0;j<3;j++){const k=i+'-'+j;if(K.c[k]!==undefined)L.push(K.c[k]?`${F[j]} ${UPW[j]} 시 <b>${sg(K.c[k])}</b> <span class="mute">(${K.cSrc[k]})</span>`:`${F[j]} 영향 없음 <span class="mute">(${K.cSrc[k]})</span>`)}
+    K.cl.filter(x=>x.t==='rel'&&(x.i===i||x.i2===i)).forEach(x=>{if(K.c[x.i+'-'+x.j]===undefined||K.c[x.i2+'-'+x.j]===undefined)L.push(`<span class="mute">비교:</span> ${esc(clueText(mk,x)[1])}`)});
+    if(K.lag&&i===mk.lagI)L.push('<b>시차</b>: 금리가 한 라운드 늦게 반영');if(K.cond&&i===mk.condI)L.push('<b>조건부</b>: 환율 상승 + 유가 급등이 겹치면 +25%');
+    if(K.sup&&i===mk.supB)L.push(`<b>공급망</b>: ${esc(mk.co[mk.supA].n)}의 뉴스·실적이 절반 번짐`);if(K.sup&&i===mk.supA)L.push(`<b>공급망</b>: 이 종목 소식이 ${esc(mk.co[mk.supB].n)}에 절반 번짐`);
+    o.er.forEach((er,k)=>{if(er>=r&&K.e[i+'-'+k]!==undefined){const g=K.e[i+'-'+k];L.push(`${er===r?'<b class="up">이번 라운드</b> ':er+'R '}${earnLabel(o,k)} <b class="${g?'up':'dn'}">${earnRes(o,k,g)} ${sg(g?o.ev:-o.ev)}</b>`)}});
+    const eff=(j,m)=>{const k=i+'-'+j;if(K.c[k]!==undefined)return K.c[k]*m?`→ <b class="${K.c[k]*m>0?'up':'dn'}">${sg(K.c[k]*m)}</b>`:'→ 영향 없음';const s=SECT[o.k].s[j]*m;return s?`→ <span class="${s>0?'up':'dn'}">${s>0?'오를 듯':'내릴 듯'}</span> <span class="mute">업종 추정</span>`:'→ 영향 적을 듯'};
+    Object.entries(tk).forEach(([j,s])=>{j=+j;if(j===3)return;const lag=j===0&&K.lag&&i===mk.lagI;const m=lag?(r>1?mk.ev[r-1].m[0]:0):s.v;L.push(`이번 R ${FS[j]} <b>${mWord(j,m)||'−'}</b>${lag?' (지난 라운드 금리, 시차)':''} ${eff(j,m)} <span class="mute">(${s.src})</span>`)});
+    if(tk[3]){const a=newsAffects(tk[3].txt).find(x=>x.i===i);if(a)L.push(`이번 R 헤드라인 → <b class="${a.d>0?'up':'dn'}">${a.d>0?'호재':'악재'}</b> <span class="mute">(${a.why})</span>`)}
+    believed(r).forEach(n=>{
+      if(n.k==='m'&&!(n.j===0&&K.lag&&i===mk.lagI)){const clash=tk[n.j]&&tk[n.j].v!==n.v;if(!tk[n.j]||clash)L.push(`${clash?'<b class="dn">내 정보와 다름</b> ':''}이번 R ${FS[n.j]} <b>${mWord(n.j,n.v)||'−'}</b> ${eff(n.j,n.v)} ${belTag(n)}`)}
+      if(n.k==='n'&&(!tk[3]||n.txt!==tk[3].txt)){const a=newsAffects(n.txt).find(x=>x.i===i);if(a)L.push(`${tk[3]?'<b class="dn">내 정보와 다름</b> ':''}헤드라인 「${esc(n.txt)}」 → <b class="${a.d>0?'up':'dn'}">${a.d>0?'호재':'악재'}</b> ${belTag(n)}`)}
+      if(n.k==='e'&&n.i===i&&o.er[n.kk]>=r&&K.e[i+'-'+n.kk]===undefined)L.push(`${o.er[n.kk]===r?'<b class="up">이번 라운드</b> ':o.er[n.kk]+'R '}${earnLabel(o,n.kk)} <b class="${n.g?'up':'dn'}">${earnRes(o,n.kk,n.g)}</b> ${belTag(n)}`);
+      if(n.k==='s'&&n.i===i)L.push(`루머: 이번 R <b class="${n.d>0?'up':'dn'}">${n.d>0?'오른다':'내린다'}</b> ${belTag(n)}`)});
+    return L})}
+
+/* ---------- 시세·매매 ---------- */
+function market(){
+  if(done()){endPanel();return}
+  const r=ST.round,p=curPrice(),G=Gv(),lr=lastR(),lv=LV(),ORG=lv==='calc'?stockKnow(r):lv==='collect'?rawKnow(kctx(r)):null,ct=canTrade();S.pred=S.pred||{};const PR=S.pred[r]=S.pred[r]||{};
+  P().innerHTML=`${lv==='collect'?tipChips(kctx(r)):''}${ct?'':`<div class="alert">${ST.paused?'일시정지 중이라 매매할 수 없어요.':'라운드 마감 중이에요. 잠시 후 다음 라운드가 시작돼요.'}</div>`}<div class="card" style="padding-top:4px;padding-bottom:4px">${mk.co.map((c,i)=>{const ch=lr>0?Math.round((p[i]/G.price[lr-1][i]-1)*1000)/10:0,f=lr>0&&ST.flows&&ST.flows[lr]?ST.flows[lr][i]:null,sh=S.shorts[i];
+    return`<div class="co"><div><h3>${esc(c.n)}<span class="tag">${c.sec}</span></h3><p class="desc">${c.d}</p><p class="desc">공시: ${c.er.map((er,k)=>er<r?`${er}R ${earnLabel(c,k)} <b class="${c.eg[k]?'up':'dn'}">${earnRes(c,k,c.eg[k])}</b>`:`<b>${er}R</b> ${earnLabel(c,k)} 예정`).join(' · ')}</p>
+      <div class="own">보유 <b class="num">${S.sh[i]}주</b>${S.sh[i]?` · 평단 <span class="num">${Math.round(S.cost[i]/S.sh[i]).toLocaleString('ko-KR')}</span>`:''} · 평가 <span class="num">${won(S.sh[i]*p[i])}</span>${S.delta[i]?` · 이번 라운드 ${S.delta[i]>0?'+':''}${S.delta[i]}주`:''}</div></div>
+      <div class="px num">${p[i].toLocaleString('ko-KR')}<div style="font-size:14px;font-weight:600">${pct(ch)}</div></div>
+      ${ORG?`<div class="know">${ORG[i].length?ORG[i].map(l=>`<div>${l}</div>`).join(''):'<div class="mute">이 종목에 대한 내 정보가 아직 없어요</div>'}</div>`:''}
+      ${predRow(i,PR[i])}
+      ${f?`<div class="flow">지난 라운드 거래 · 매수 <b class="num">${f.b}</b> · 매도 <b class="num">${f.s}</b> · 순매수 <b class="num ${f.b-f.s>0?'up':f.b-f.s<0?'dn':''}">${f.b-f.s>0?'+':''}${f.b-f.s}주</b> · 시세 영향 ${pct(ST.imps[lr][i])}</div>`:''}
+      ${sh?(()=>{const v=shortVal(sh,p[i]),pl=v-sh.q*sh.entry;return`<div class="own" style="grid-column:1/-1">공매도 <b class="num">${sh.q}주</b> @${sh.entry.toLocaleString('ko-KR')} · 담보 ${won(sh.q*sh.entry)} · 평가 ${won(v)} (<b class="${pl>=0?'up':'dn'}">${pl>=0?'+':''}${won(pl)}</b>)</div>`})():''}
+      ${spark(i)}
+      <div class="trade"><button data-a="m" data-i="${i}" aria-label="수량 줄이기">−</button><input id="q${i}" inputmode="numeric" value="${Math.max(1,Math.floor(S.cash/p[i]/2))}" aria-label="${esc(c.n)} 수량"><button data-a="p" data-i="${i}" aria-label="수량 늘리기">+</button><button class="buy" data-a="buy" data-i="${i}"${ct?'':' disabled'}>매수</button><button class="sell" data-a="sell" data-i="${i}"${ct?'':' disabled'}>매도</button></div>
+      <div class="trade3"><button class="buy" data-a="maxbuy" data-i="${i}"${!ct||S.cash<p[i]||sh?' disabled':''}>풀매수</button><button class="sell" data-a="maxsell" data-i="${i}"${!ct||!S.sh[i]?' disabled':''}>풀매도</button><button class="shortb" data-a="short" data-i="${i}"${ct?'':' disabled'}>공매도</button><button class="shortb" data-a="maxshort" data-i="${i}"${!ct||S.cash<p[i]||S.sh[i]?' disabled':''}>풀공매도</button><button data-a="cover" data-i="${i}"${!ct||!sh?' disabled':''}>공매도 청산</button></div></div>`}).join('')}</div>
+  <p class="msg" id="tMsg" role="status"></p><p class="hint">모두의 순매수가 라운드 마감 때 그 종목 주가에 반영돼요(최대 ±8%). 공매도는 지금 가격 × 수량이 담보로 묶이고, 내리면 이익·오르면 손해예요(주가 2배면 강제 청산).</p>`;
+  P().onclick=async e=>{const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.dataset.i,inp=$('#q'+i);let q=Math.max(1,parseInt(inp.value)||1);
+    if(b.dataset.a==='m'){inp.value=Math.max(1,q-1);return}if(b.dataset.a==='p'){inp.value=q+1;return}
+    if(!canTrade()){$('#tMsg').textContent='지금은 매매할 수 없어요.';return}
+    let a=b.dataset.a;const pr=curPrice()[i],lr=lastR(),prev=lr>0?Gv().price[lr-1][i]:null;
+    if(a==='maxbuy'){q=Math.floor(S.cash/pr);a='buy'}else if(a==='maxsell'){q=S.sh[i];a='sell'}else if(a==='maxshort'){q=Math.floor(S.cash/pr);a='short'}
+    const res=a==='buy'?tradeBuy(S,pr,i,q,ST.round,prev):a==='sell'?tradeSell(S,pr,i,q):a==='short'?tradeShort(S,pr,i,q):tradeCover(S,pr,i);
+    if(res.err){$('#tMsg').textContent=res.err;return}
+    saveS(true);pushFlow(i,res);render();$('#tMsg').textContent=`${mk.co[i].n} ${a==='cover'?'공매도 청산':q+'주 '+({buy:'매수',sell:'매도',short:'공매도'})[a]} 완료`};
+  bindPred(P(),PR,()=>saveS(false))}
+function kctx(r){const ts=[];Object.entries(knownTips(r)).forEach(([j,t])=>ts.push({j:+j,v:t.v,txt:t.txt,src:t.src}));return{mk,r,clues:cluesNow(S,r,mk),tips:ts,bel:believed(r),srcName:x=>x}}
+
+/* ---------- 정리 ---------- */
+function org(){
+  if(done()){endPanel();return}
+  const r=ST.round,K=certain(r),tk=knownTips(r),B=believed(r);
+  [0,1,2].forEach(j=>{if(!tk[j]){const n=B.find(x=>x.k==='m'&&x.j===j);if(n)tk[j]={src:'믿음 · '+n.src,v:n.v}}});if(!tk[3]){const n=B.find(x=>x.k==='n');if(n)tk[3]={src:'믿음 · '+n.src,txt:n.txt}}
+  const lv=LV(),pt=predTotal(mk,S.pred||{},k=>Gv().price[k],lastR());
+  const indic=lv==='collect'?'':[0,1,2].filter(j=>tk[j]).map(j=>{const m=tk[j].v;
+    const rows=mk.co.map((o,i)=>{const lag=j===0&&K.lag&&i===mk.lagI,k=i+'-'+j;if(lag)return{i,txt:'<span class="mute">시차 종목 — 이번 금리는 다음 라운드에 반영</span>',ord:0};
+      if(K.c[k]!==undefined){const v=K.c[k]*m;return{i,txt:`${arrow(v)} ${v?sg(v):'영향 없음'} <span class="mute">확실</span>`,ord:v}}const s=SECT[o.k].s[j]*m;return{i,txt:`${arrow(s)} ${s?(s>0?'오를 듯':'내릴 듯'):'영향 적을 듯'} <span class="mute">업종 추정</span>`,ord:s*5}}).sort((a,b)=>b.ord-a.ord);
+    return`<div class="vote"><b>${F[j]} ${mWord(j,m)||'−'}</b> <span class="mute">(${esc(tk[j].src)})</span>${m===0?'<div class="mute">이번 라운드는 이 지표로 움직이는 종목이 없어요</div>':rows.map(x=>`<div class="row" style="justify-content:space-between;min-height:30px"><span style="flex:0 1 auto">${esc(mk.co[x.i].n)}</span><span style="flex:0 0 auto">${x.txt}</span></div>`).join('')}</div>`}).join('');
+  const news=lv==='collect'?'':tk[3]?(()=>{const t=tk[3].txt,a=newsAffects(t);return`<div class="vote"><b>헤드라인 「${esc(t)}」</b> <span class="mute">(${esc(tk[3].src)})</span>${a.length?a.map(x=>`<div class="row" style="justify-content:space-between;min-height:30px"><span style="flex:0 1 auto">${esc(mk.co[x.i].n)}</span><span style="flex:0 0 auto">${arrow(x.d)} ${x.d>0?'호재':'악재'} <span class="mute">${x.why}</span></span></div>`).join(''):'<div class="mute">이번 게임 종목과 직접 관련 없는 뉴스예요</div>'}</div>`})():'';
+  const unknown=[0,1,2,3].filter(j=>!tk[j]).map(j=>j===3?'헤드라인':FS[j]),cols=Array.from({length:mk.cfg.R},(_,k)=>k+1);
+  const cal=mk.co.map((o,i)=>`<tr><td>${esc(o.n)}</td>${cols.map(c=>{const k=o.er.indexOf(c);if(k<0)return'<td class="mute">·</td>';if(c<r)return`<td class="${o.eg[k]?'up':'dn'}" style="opacity:.55">${o.eg[k]?'▲':'▼'}</td>`;
+    let g=K.e[i+'-'+k],bel=false;if(g===undefined){const n=B.find(x=>x.k==='e'&&x.i===i&&x.kk===k);if(n){g=n.g;bel=true}}const ol=c===r?' style="outline:2px solid var(--acc)"':'';
+    return g===undefined?`<td${ol}><b>?</b></td>`:`<td class="${g?'up':'dn'}"${ol}>${bel?`<span class="bel" style="margin:0">${g?'▲':'▼'}</span>`:`<b>${g?'▲':'▼'}</b>`}</td>`}).join('')}</tr>`).join('');
+  const predLine=`<p style="margin:10px 0 0">내 예측 적중률: <b>${pt.n?Math.round(pt.h/pt.n*100)+'%':'−'}</b> <span class="mute">(${pt.h}/${pt.n}) · 시세 탭 종목 카드에서 ▲/▼로 예측을 남겨요</span></p>`;
+  if(lv==='collect'){P().innerHTML=`<div class="card"><h2>${r}라운드 · 내가 아는 것</h2>${tipChips(kctx(r))}<p class="hint" style="margin-top:0">각 지표가 어떤 종목에 얼마나 영향을 주는지는 직접 따져야 해요. 종목별 단서는 시세 탭 카드에 모여 있어요.</p>${predLine}</div>
+  <div class="card"><h2>실적 캘린더</h2><div class="scroll"><table><thead><tr><th>종목</th>${cols.map(c=>`<th${c===r?' style="color:var(--up)"':''}>${c}</th>`).join('')}</tr></thead><tbody>${cal}</tbody></table></div><p class="hint"><b class="up">▲</b>/<b class="dn">▼</b> 내가 결과를 아는 발표 · <b>?</b> 일정만 앎 · 흐린 칸은 이미 발표 · 테두리 화살표는 믿기로 표시한 남의 정보</p></div>`;P().onclick=null;return}
+  P().innerHTML=`<div class="card"><h2>${r}라운드 · 지표별로 보기</h2><p class="hint" style="margin-top:0">내가 아는 지표가 어떤 종목을 움직이는지 모았어요. '믿음'은 정보 노트에서 [믿기]로 표시한 남의 정보예요.</p>
+  ${indic}${news}${!indic&&!news?'<p class="mute">이번 라운드에 아는 지표가 없어요.</p>':''}${predLine}${unknown.length?`<p style="margin:10px 0 0">모르는 것: <b>${unknown.join(', ')}</b> — 교환하거나 사들일 대상이에요.</p>`:''}</div>
+  <div class="card"><h2>실적 캘린더</h2><div class="scroll"><table><thead><tr><th>종목</th>${cols.map(c=>`<th${c===r?' style="color:var(--up)"':''}>${c}</th>`).join('')}</tr></thead><tbody>${cal}</tbody></table></div>
+  <p class="hint"><b class="up">▲</b>/<b class="dn">▼</b> 내가 결과를 아는 발표 · <b>?</b> 일정만 앎 · 흐린 칸은 이미 발표 · 테두리 화살표는 믿기로 표시한 남의 정보</p></div>`;P().onclick=null}
+
+/* ---------- 비밀 정보 ---------- */
+const clueStock=x=>x.t==='sup'?x.a:x.i;
+function info(){
+  const r=Math.min(ST.round,mk.cfg.R),tips=done()?[]:tipsOf(mk,S,r),got=S.clues.filter(o=>o.at<=r),next=S.clues.filter(o=>o.at>r),buyLeft=(mk.cfg.buyMax||2)-S.buys.length;
+  P().innerHTML=`<div class="card"><h2>이번 라운드 제보</h2>${tips.map((t,k)=>clueCard(t,k===0?'사전 제보':'추가 제보','tip')).join('')||'<p class="mute">없음</p>'}
+  <h3>${mk.pub.length?'내 비밀 정보 (실적·임상 결과)':'내 비밀 정보'}</h3>${got.map(o=>clueCard(o.x,o.at>1?o.at+'R 지급':'')).join('')}${S.extra.filter(x=>x.t!=='tip').map(x=>clueCard(x,'보상')).join('')}
+  ${next.length?`<p class="mute">다음 비밀 정보: ${next.map(o=>o.at+'R').join(', ')} 시작 때 지급</p>`:''}</div>
+  ${mk.pub.length?`<div class="card"><h2>공개 기업 리포트</h2><p class="hint" style="margin-top:0">모두에게 똑같이 공개돼요. 매 라운드 종목별로 조금씩 해금돼요.</p>${mk.co.map((c,i)=>{const fs=mk.pub.filter(o=>o.at<=r&&clueStock(o.x)===i),nx=mk.pub.filter(o=>o.at>r&&clueStock(o.x)===i).length;
+    return`<div class="vote"><b>${esc(c.n)} <span class="tag">${c.sec}</span></b>${fs.map(o=>`<div style="font-size:15px;margin-top:4px">${o.at===r?'<b class="up">NEW</b> ':''}${esc(clueText(mk,o.x)[1])}</div>`).join('')||'<div class="mute">아직 공개된 정보 없음</div>'}${nx?`<div class="mute" style="font-size:13px;margin-top:4px">앞으로 ${nx}개 더 공개</div>`:''}</div>`}).join('')}</div>`:''}
+  <div class="card"><h2>독점 정보 구매</h2><p style="margin:0">다음 라운드의 기준금리·환율·유가·헤드라인 4개를 전부 미리 봐요. ${won(mk.cfg.buyPrice||250000)}, 게임당 ${mk.cfg.buyMax||2}회. 다른 사람은 내가 샀는지 몰라요.</p>
+  ${S.buys.map(b=>`<div class="ach"><b>${b.r}R 지표 세트</b>${[0,1,2,3].map(j=>clueCard({t:'tip',r:b.r,j},'','tip')).join('')}</div>`).join('')}
+  <button type="button" id="buyInfo" style="width:100%;margin-top:8px"${buyLeft<=0||ST.round>=mk.cfg.R||done()?' disabled':''}>${buyLeft<=0?'구매 횟수를 다 썼어요':`구매하기 (남은 ${buyLeft}회)`}</button><p class="msg" id="bMsg"></p></div>
+  ${mk.cfg.ach?`<div class="card"><h2>히든 업적 ${S.ach.length} / ${MS.length}</h2><p class="hint" style="margin-top:0">조건은 비밀. 라운드 마감 때 조건을 채우면 정보 보상이 지급돼요.</p>${S.ach.map(a=>{const m=MS.find(x=>x.id===a.id);return`<div class="ach"><b>「${m.n}」</b> <span class="mute">${a.r}R · ${m.d}</span>${a.item?clueCard(a.item,'보상'):''}</div>`}).join('')}</div>`:''}`;
+  P().onclick=e=>{const sb=e.target.closest('[data-share]');if(sb){let x;try{x=JSON.parse(sb.dataset.share)}catch(er){return}draft={claim:claimOfClue(mk,x),text:clueText(mk,x).join(': ')};if(WIDE.matches)forceSide=true;else tab='talk';render();return}};
+  const bb=$('#buyInfo');if(bb)bb.onclick=()=>{const pr=mk.cfg.buyPrice||250000;if(S.cash<pr){$('#bMsg').textContent='현금이 부족해요.';return}if(!canTrade()){$('#bMsg').textContent='지금은 살 수 없어요.';return}
+    if(!bb.dataset.arm){bb.dataset.arm=1;bb.textContent=`한 번 더 누르면 ${won(pr)} 결제 (${ST.round+1}R 세트)`;return}S.cash-=pr;S.buys.push({r:ST.round+1});saveS(true);render()}}
+
+/* ---------- 작전 ---------- */
+function cardResultHtml(x){const c=CARD_DEF[x.card].n;
+  if(x.res.blocked)return`<b>${c}</b> → ${esc(x.toName)}: <b class="dn">보안에 막혔어요</b>`;
+  if(x.card==='track'){const h=(x.res.sh||[]).map((q,i)=>q?`${esc(mk.co[i].n)} ${q}주`:'').filter(Boolean),s=(x.res.shorts||[]).map((q,i)=>q?`${esc(mk.co[i].n)} ${q}주`:'').filter(Boolean),l=(x.res.last||[]).map((q,i)=>q?`${esc(mk.co[i].n)} ${q>0?'+':''}${q}`:'').filter(Boolean);
+    return`<b>${c}</b> → ${esc(x.toName)}<div>보유: ${h.join(', ')||'없음(현금)'}</div><div>공매도: ${s.join(', ')||'없음'}</div><div class="mute">지난 라운드 매매: ${l.join(', ')||'없음'}</div>`}
+  if(x.card==='swap')return`<b>${c}</b> → ${esc(x.toName)}: ${x.r+1}R 제보를 바꿔치기했어요`;
+  if(x.card==='guard')return`<b>${c}</b>: ${x.r}라운드 동안 보안 중`;
+  if(x.card==='trace')return`<b>${c}</b><div>${x.res.list.length?x.res.list.map(l=>`${l.r}R ${esc(l.from)} — ${CARD_DEF[l.card].n}${l.blocked?' (막힘)':''}`).join('<br>'):'나에게 카드를 쓴 사람이 없어요'}</div>`;return''}
+function cards(){
+  if(done()){endPanel();return}
+  const others=roster().filter(u=>u!==uid),r=ST.round;
+  P().innerHTML=`<div class="card"><h2>작전</h2><p class="hint" style="margin-top:0">카드는 돈이 들고 게임당 횟수가 정해져 있어요. 누가 썼는지는 상대에게 알려지지 않아요(역추적 제외).</p>
+  ${['track','swap','guard','trace'].map(c=>{const[pr,max]=cardCost(mk,c),left=cardsLeft(mk,S,c),tg=c==='track'||c==='swap';
+    return`<div class="vote"><div class="row" style="justify-content:space-between"><b style="flex:0 1 auto">${CARD_DEF[c].n}</b><span class="num" style="flex:0 0 auto">${won(pr)} · 남은 ${left}/${max}회</span></div><div class="mute" style="font-size:14px">${CARD_DEF[c].d}</div>
+    <div class="row" style="margin-top:8px">${tg?`<select id="ct_${c}" aria-label="대상">${others.map(u=>`<option value="${u}">${esc(nameOf(u))}</option>`).join('')}</select>`:''}<button type="button" data-card="${c}"${left<=0||S.cash<pr||!canTrade()||(c==='guard'&&S.guardR===r)||(c==='swap'&&r>=mk.cfg.R)?' disabled':''}>사용</button></div></div>`}).join('')}
+  <p class="msg" id="cMsg" role="status"></p></div>
+  <div class="card"><h2>작전 기록</h2>${S.cardRes.length?`<ul class="log">${S.cardRes.slice().reverse().map(x=>`<li><span class="mute">${x.r}R</span> ${cardResultHtml(x)}</li>`).join('')}</ul>`:'<p class="mute">아직 쓴 카드가 없어요.</p>'}</div>`;
+  P().onclick=async e=>{const b=e.target.closest('[data-card]');if(!b)return;const c=b.dataset.card,sel=$('#ct_'+c),to=sel?sel.value:null;
+    if(!b.dataset.arm){b.dataset.arm=1;b.textContent=`한 번 더 누르면 ${won(cardCost(mk,c)[0])} 결제`;return}
+    b.disabled=true;const res=await useCardOnline(c,to);if(res.err){$('#cMsg').textContent=res.err;b.disabled=false;return}render()}}
+async function useCardOnline(c,to){
+  const r=ST.round,[price]=cardCost(mk,c),gen=ST.gen;
+  if(cardsLeft(mk,S,c)<=0)return{err:'이 카드는 다 썼어요.'};if(S.cash<price)return{err:'현금이 부족해요.'};if(!canTrade())return{err:'지금은 쓸 수 없어요.'};
+  if((c==='track'||c==='swap')&&(!to||to===uid))return{err:'대상을 골라 주세요.'};
+  S.cash-=price;S.used[c]=(S.used[c]||0)+1;let res;
+  if(c==='track'||c==='swap'){const g=(await fb.get(R_('guard/'+to)).catch(()=>null));const gv=g&&g.val();const blocked=gv&&gv.gen===gen&&gv.r===r;
+    await fb.push(R_('cardlog/'+to),{gen,r,from:S.name,card:c,blocked:!!blocked});
+    if(blocked)res={blocked:true};
+    else if(c==='track'){const h=(await fb.get(R_('hold/'+to)).catch(()=>null));const hv=h&&h.val()||{};res=hv.gen===gen?{sh:hv.sh||[],shorts:hv.shorts||[],last:hv.last||[]}:{sh:[],shorts:[],last:[]}}
+    else{const fk=makeFakeTip(mk,nameOf(to),r+1);await fb.set(R_(`fx/${to}/${r+1}`),{...fk,gen});res={ok:true}}}
+  else if(c==='guard'){S.guardR=r;await fb.set(R_('guard/'+uid),{gen,r});res={ok:true}}
+  else if(c==='trace'){const L=(await fb.get(R_('cardlog/'+uid)).catch(()=>null));res={list:Object.values(L&&L.val()||{}).filter(x=>x.gen===gen)}}
+  S.cardRes.push({r,card:c,to,toName:to?nameOf(to):'',res});saveS(true);return res}
+
+/* ---------- 채팅 ---------- */
+function allMsgs(){return CH.concat(DM).sort((a,b)=>(a.ts||0)-(b.ts||0)).slice(-150)}
+function msgsHtml(){const L=allMsgs();return L.map(m=>{const me=m.from===uid;const who=m.dm?(me?`나 → ${esc(m.toName||'?')}`:`${esc(m.name)} (귓속말)`):(me?'나':esc(m.name));
+  const cl=m.claim&&mk&&validClaim(mk,m.claim)?`<div><b>[정보]</b> ${esc(claimText(mk,m.claim))}</div>`:'';
+  return`<div class="m${me?' me':''}${m.dm&&!me?' dm':''}${m.sys?' sys':''}"><small>${m.r?m.r+'R · ':''}${who}</small>${cl}${m.text?esc(m.text):''}</div>`}).join('')||'<p class="mute">아직 대화가 없어요.</p>'}
+function chatHtml(lobby){const others=(ST&&ST.phase!=='lobby'?roster():Object.keys(PL)).filter(u=>u!==uid);
+  return`<h2>채팅</h2><div class="msgs" id="msgs">${msgsHtml()}</div>
+  <div class="grid2"><div><label for="cTo">받는 사람</label><select id="cTo"><option value="all">전체</option>${others.map(u=>`<option value="${u}">${esc(nameOf(u))} (귓속말)</option>`).join('')}</select></div>
+  ${lobby||!mk||done()?'':`<div><label for="cKind">정보 첨부</label><select id="cKind"><option value="">없음 (말만)</option><option value="true">내 이번 라운드 제보</option><option value="m">지표 직접 입력</option><option value="n">헤드라인 직접 입력</option><option value="e">실적 결과 직접 입력</option><option value="s">종목 루머</option></select></div>`}</div>
+  <div id="cPick"></div>
+  <div class="row" style="margin-top:8px"><input id="cIn" maxlength="200" placeholder="메시지" autocomplete="off" value="${esc(typeof draft==='object'&&draft?draft.text||'':draft||'')}"><button type="button" id="cSend" style="flex:0 0 auto">보내기</button></div>
+  ${lobby?'':'<p class="hint">정보를 첨부하면 받는 사람의 정보 노트에 자동으로 기록되고, 결과가 나오면 적중·틀림이 표시돼요. 직접 입력은 거짓말도 돼요.</p>'}`}
+function pickHtml(k){if(!k||k==='true')return k==='true'?`<p class="hint" id="cPrev"></p>`:'';const r=ST.round;
+  if(k==='m')return`<div class="row" style="margin-top:8px"><select id="pJ">${F.map((f,j)=>`<option value="${j}">${f}</option>`).join('')}</select><select id="pV"></select><select id="pR">${[r,r+1].filter(x=>x<=mk.cfg.R).map(x=>`<option value="${x}">${x}R</option>`).join('')}</select></div>`;
+  if(k==='n')return`<div class="row" style="margin-top:8px"><select id="pT" style="flex:3">${NEWS.map(n=>`<option>${esc(n[2])}</option>`).join('')}</select><select id="pR">${[r,r+1].filter(x=>x<=mk.cfg.R).map(x=>`<option value="${x}">${x}R</option>`).join('')}</select></div>`;
+  if(k==='e'){const L=mk.co.flatMap((o,i)=>o.er.map((er,kk)=>er>=r?{i,kk,t:`${o.n} ${er}R ${earnLabel(o,kk)}`}:null)).filter(Boolean);
+    return`<div class="row" style="margin-top:8px"><select id="pE" style="flex:3">${L.map(x=>`<option value="${x.i}-${x.kk}">${esc(x.t)}</option>`).join('')}</select><select id="pG"><option value="1">좋음</option><option value="0">나쁨</option></select></div>`}
+  if(k==='s')return`<div class="row" style="margin-top:8px"><select id="pI">${mk.co.map((c,i)=>`<option value="${i}">${esc(c.n)}</option>`).join('')}</select><select id="pD"><option value="1">오른다</option><option value="-1">내린다</option></select></div>`;return''}
+function myTrue(){const t=tipsOf(mk,S,ST.round)[0];return claimOfClue(mk,t)}
+function readPick(k){const r=ST.round;
+  if(k==='true')return myTrue();
+  if(k==='m'){const j=+$('#pJ').value;return{k:'m',r:+$('#pR').value,j,v:wordV(j,$('#pV').value)}}
+  if(k==='n')return{k:'n',r:+$('#pR').value,txt:$('#pT').value};
+  if(k==='e'){const[i,kk]=$('#pE').value.split('-').map(Number);return{k:'e',i,kk,g:$('#pG').value==='1'}}
+  if(k==='s')return{k:'s',r,i:+$('#pI').value,d:+$('#pD').value};return null}
+function bindChat(root){
+  const kind=root.querySelector('#cKind'),pick=root.querySelector('#cPick');
+  const fillV=()=>{const pj=root.querySelector('#pJ');if(pj)root.querySelector('#pV').innerHTML=VALS[+pj.value].map(w=>`<option>${w}</option>`).join('')};
+  const upd=()=>{pick.innerHTML=pickHtml(kind.value);fillV();const pj=root.querySelector('#pJ');if(pj)pj.onchange=fillV;const pv=root.querySelector('#cPrev');if(pv)pv.textContent='보낼 내용: '+claimText(mk,myTrue())};
+  if(kind){kind.onchange=upd;if(draft&&typeof draft==='object'&&draft.claim){kind.value='';pick.innerHTML=`<p class="hint">첨부: ${esc(claimText(mk,draft.claim))} <button type="button" class="cp" id="dropD">빼기</button></p>`;root.querySelector('#dropD').onclick=()=>{draft='';upd()}}}
+  const send=async()=>{const inp=root.querySelector('#cIn'),t=inp.value.trim().slice(0,200),to=root.querySelector('#cTo').value;
+    let claim=null;if(draft&&typeof draft==='object'&&draft.claim)claim=draft.claim;else if(kind&&kind.value)claim=readPick(kind.value);
+    if(claim&&!validClaim(mk,claim))claim=null;if(!t&&!claim)return;
+    const m={from:uid,name:PL[uid]?PL[uid].name:'?',text:t,ts:fb.serverTimestamp(),r:ST&&ST.phase==='run'?ST.round:0,gen:ST?ST.gen:0,...(claim?{claim}:{})};
+    inp.value='';draft='';
+    if(to==='all')await fb.push(R_('chat'),m);
+    else{const id=fb.push(R_('dm/'+to)).key;await fb.set(R_(`dm/${to}/${id}`),{...m,to});await fb.set(R_(`dm/${uid}/${id}`),{...m,to,toName:nameOf(to)})}
+    if(kind){kind.value='';upd()}};
+  root.querySelector('#cSend').onclick=send;root.querySelector('#cIn').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)send()}}
+function chat(){
+  lastSeenChat=Math.max(0,...allMsgs().map(m=>m.ts||0));
+  P().innerHTML=`<div class="card">${chatHtml(false)}</div>`;bindChat(P());const box=$('#msgs');box.scrollTop=box.scrollHeight;P().onclick=null}
+function onChat(){
+  if(!ST)return;if(ST.phase==='lobby'){paintWait();return}
+  let ch2=false;if(S&&mk){let ch=false;allMsgs().forEach(m=>{if(m.from===uid||!m.claim||S.seen[m.id]||!validClaim(mk,m.claim))return;if(m.gen!==undefined&&m.gen!==ST.gen)return;S.seen[m.id]=1;addNote(S,m.claim,m.name,m.r||ST.round,m.id);ch=true});if(ch)saveS(false);ch2=ch}
+  if(!S)return;
+  const bx=$('#msgs');if(bx){const atEnd=bx.scrollHeight-bx.scrollTop-bx.clientHeight<60;bx.innerHTML=msgsHtml();if(atEnd)bx.scrollTop=bx.scrollHeight;lastSeenChat=Math.max(0,...allMsgs().map(m=>m.ts||0))}
+  if(tab==='intel'&&ch2)render();else renderHead()}
+
+/* ---------- 정보 노트 ---------- */
+function note(){
+  const G=Gv(),N=S.notes,srcs=[...new Set(N.map(n=>n.src))];
+  const tr=srcs.map(s=>{const js=N.filter(n=>n.src===s).map(n=>judgeClaim(mk,G,n));return{s,h:js.filter(v=>v===1).length,x:js.filter(v=>v===-1).length,w:js.filter(v=>v===0).length}}).sort((a,b)=>(b.h-b.x)-(a.h-a.x));
+  const open=N.filter(n=>judgeClaim(mk,G,n)===0),groups={};open.forEach(n=>{(groups[keyOf(n)]=groups[keyOf(n)]||[]).push(n)});
+  const mine=done()?[]:tipsOf(mk,S,ST.round).map(t=>claimOfClue(mk,t)).concat(cluesNow(S,ST.round,mk).filter(x=>x.t==='earn').map(x=>claimOfClue(mk,x)));
+  const label=n=>n.k==='m'?`${n.r}R ${F[n.j]}`:n.k==='n'?`${n.r}R 헤드라인`:n.k==='e'?`${mk.co[n.i].n} ${mk.co[n.i].er[n.kk]}R ${earnLabel(mk.co[n.i],n.kk)}`:n.k==='s'?`${n.r}R ${mk.co[n.i].n} 방향`:'';
+  const mark=v=>v===1?'<b class="up">적중</b>':v===-1?'<b class="dn">틀림</b>':'<span class="mute">대기</span>';
+  P().innerHTML=`<div class="card"><h2>결과 대기 중인 정보 비교</h2>${Object.values(groups).map(g=>{const me=mine.find(c=>keyOf(c)===keyOf(g[0]));const all=[...g,...(me?[me]:[])];const split=all.some(c=>claimText(mk,c)!==claimText(mk,all[0]));
+    return`<div class="vote"><b>${split?'<span class="dn">엇갈림</span> · ':''}${esc(label(g[0]))}</b>${me?`<div>나: ${esc(claimText(mk,me))}</div>`:''}${g.map(n=>`<div>${esc(n.src)}: ${esc(claimText(mk,n))} <button type="button" class="cp${n.belief?' on':''}" data-bel="${n.id}">${n.belief?'믿음 ✓':'믿기'}</button></div>`).join('')}</div>`}).join('')||'<p class="mute">비교할 정보가 없어요. 채팅에서 정보를 첨부해 받으면 여기 쌓여요.</p>'}</div>
+  <div class="card"><h2>출처별 적중률</h2><ol class="log rank">${tr.map(t=>`<li><b class="num">${t.h+t.x?Math.round(t.h/(t.h+t.x)*100)+'%':'−'}</b><span>${esc(t.s)}</span><span class="num"><span class="up">${t.h}</span> · <span class="dn">${t.x}</span> · 대기 ${t.w}</span></li>`).join('')||'<li class="mute">아직 없어요.</li>'}</ol></div>
+  <div class="card"><h2>전체 기록</h2><p class="hint" style="margin-top:0">[믿기]를 누른 정보는 시세 카드와 '정보·정리' 탭에 '믿음' 표시로 반영돼요.</p><ul class="log">${N.slice().reverse().slice(0,80).map(n=>{const j=judgeClaim(mk,G,n);return`<li>${mark(j)} · ${esc(n.src)} (${n.at}R) — ${esc(claimText(mk,n))}${j===0?` <button type="button" class="cp${n.belief?' on':''}" data-bel="${n.id}">${n.belief?'믿음 ✓':'믿기'}</button>`:''}</li>`}).join('')||'<li class="mute">없음</li>'}</ul></div>`;
+  P().onclick=e=>{const b=e.target.closest('[data-bel]');if(!b)return;const n=S.notes.find(x=>String(x.id)===b.dataset.bel);if(n){n.belief=!n.belief;saveS(false);render()}}}
+
+/* ---------- 순위 ---------- */
+function rank(){
+  const lr=lastR(),ids=roster(),tot=(u,r)=>u===uid?S.tot[r]:(PL[u]&&PL[u].gen===ST.gen&&PL[u].totals?PL[u].totals[r]:undefined);
+  const at=r=>ids.map(u=>({u,v:tot(u,r)})).filter(x=>x.v!=null).sort((a,b)=>b.v-a.v).map(x=>x.u);
+  const cur=lr?at(lr):[],prev=lr>1?at(lr-1):[],live=rankList();
+  P().innerHTML=`${lr?`<div class="card"><h2>${lr}라운드 종료 순위</h2><ol class="log rank">${cur.map((u,i)=>{const pi=prev.indexOf(u),mv=pi<0?'':pi>i?`<span class="up">▲${pi-i}</span>`:pi<i?`<span class="dn">▼${i-pi}</span>`:'<span class="mute">−</span>';
+    return`<li><b class="num">${i+1}위</b><span>${esc(nameOf(u))}${u===uid?' (나)':''} ${mv}</span><span class="num">${won(tot(u,lr))}</span></li>`}).join('')}${cur.length<ids.length?`<li class="mute">${ids.length-cur.length}명 집계 대기 중</li>`:''}</ol></div>`:''}
+  <div class="card"><h2>지금 시세 기준</h2><ol class="log rank">${live.map((x,i)=>`<li><b class="num">${i+1}위</b><span>${esc(nameOf(x.u))}${x.u===uid?' (나)':''}${online(x.u)?'':' <span class="mute">(오프라인)</span>'}</span><span class="num">${won(x.v)}</span></li>`).join('')}</ol><p class="hint">다른 사람 자산은 마지막으로 접속했을 때 기준이에요.</p></div>
+  ${lr>1?`<div class="card"><h2>라운드별 총자산</h2><div class="scroll"><table><thead><tr><th>이름</th>${Array.from({length:lr},(_,k)=>`<th>${k+1}R</th>`).join('')}</tr></thead><tbody>${ids.map(u=>`<tr><td>${esc(nameOf(u))}</td>${Array.from({length:lr},(_,k)=>{const v=tot(u,k+1);return`<td class="num">${v!=null?man(v):'·'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div></div>`:''}`;P().onclick=null}
+
+/* ---------- 진행 (방장·투표) ---------- */
+function ctrl(){
+  const h=isHost(),run=ST.phase==='run',av=activeVotes(),others=roster().filter(u=>u!==uid);
+  P().innerHTML=`<div class="card"><h2>진행</h2><p style="margin:0">방장: <b>${esc(nameOf(ST.host))}</b>${h?' (나)':''} · 방 코드 <b class="num">${room}</b></p>
+  ${h?`<div class="grid2" style="margin-top:10px">${run?(ST.paused?'<button type="button" data-h="resume">재개</button>':'<button type="button" data-h="pause">일시정지</button>')+'<button type="button" data-h="extend">1분 연장</button><button type="button" data-h="skip">지금 마감</button><button type="button" data-h="stop">게임 중단</button>':''}${done()?'<button type="button" data-h="restart" class="go" style="grid-column:1/-1;margin:0">대기실로 (새 게임)</button>':''}</div>
+  ${run?`<div class="row" style="margin-top:8px"><select id="hTo">${others.map(u=>`<option value="${u}">${esc(nameOf(u))}</option>`).join('')}</select><button type="button" data-h="host" style="flex:0 0 auto">방장 넘기기</button></div>`:''}<p class="hint">중단·마감·대기실은 두 번 눌러야 실행돼요.</p>`:''}
+  <button type="button" id="invCopy2" style="width:100%;margin-top:10px">초대 링크 복사 (재접속용)</button></div>
+  <div class="card"><h2>투표</h2><p class="hint" style="margin-top:0">일시정지·재개·진행자 교체는 과반 찬성, 남은 시간 스킵은 접속자 전원 찬성이면 바로 실행돼요.</p>
+  ${av.map(([id,v])=>{const y=Object.keys(v.yes||{}).length,mine=v.yes&&v.yes[uid]?'yes':v.no&&v.no[uid]?'no':'';return`<div class="vote"><b>${VLABEL[v.type]}${v.target?' → '+esc(nameOf(v.target)):''}</b> <span class="mute">제안 ${esc(nameOf(v.by))}</span><div>찬성 ${y} / 필요 ${needFor(v.type)}</div><div class="row" style="margin-top:6px"><button type="button" data-vy="${id}"${mine==='yes'?' disabled':''}>찬성</button><button type="button" data-vn="${id}"${mine==='no'?' disabled':''}>반대</button></div></div>`}).join('')||'<p class="mute">진행 중인 투표가 없어요.</p>'}
+  ${run?`<div class="row" style="margin-top:10px"><button type="button" data-nv="${ST.paused?'resume':'pause'}">${ST.paused?'재개':'일시정지'} 투표</button><button type="button" data-nv="skip">스킵 투표</button></div>
+  <div class="row" style="margin-top:8px"><select id="vTo">${roster().filter(u=>u!==ST.host).map(u=>`<option value="${u}">${esc(nameOf(u))}</option>`).join('')}</select><button type="button" data-nv="host" style="flex:0 0 auto">진행자 교체 투표</button></div>`:''}</div>
+  <div class="card"><h2>방 설정</h2><p style="margin:0;font-size:15px">${CFG_FIELDS.map(([k,l,,fmt])=>`${l} <b>${fmt(ST.cfg[k]??(k==='cards'?'off':''))}</b>`).join(' · ')} · ${CFG_FLAGS.map(([k,l])=>`${l} <b>${ST.cfg[k]?'켬':'끔'}</b>`).join(' · ')}</p></div>`;
+  $('#invCopy2').onclick=()=>copyText(location.origin+location.pathname+'#cfg='+b64e(JSON.stringify(CFG))+'&room='+room,$('#invCopy2'),'초대 링크 복사 (재접속용)');
+  P().onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.h){const a=b.dataset.h;if(['stop','skip','restart'].includes(a)&&!b.dataset.arm){b.dataset.arm=1;b.textContent='한 번 더 누르기';return}
+      if(a==='host'){act.host($('#hTo').value)}else act[a]();return}
+    if(b.dataset.vy){castVote(b.dataset.vy,true);return}if(b.dataset.vn){castVote(b.dataset.vn,false);return}
+    if(b.dataset.nv){const t=b.dataset.nv;newVote(t,t==='host'?$('#vTo').value:null);toast('투표를 올렸어요.')}}}
+
+/* ---------- 시장 기록 ---------- */
+function hist(){
+  const n=lastR(),G=Gv();
+  if(!n){P().innerHTML=`<div class="card"><h2>시장 기록</h2><p class="mute">라운드가 끝날 때마다 지표·헤드라인·종목별 등락·거래 동향이 쌓여요. 숨은 규칙(시차, 조건부, 공급망)도 여기서 패턴으로 찾을 수 있어요.</p></div>`;P().onclick=null;return}
+  const rows=Array.from({length:n},(_,k)=>{const r=k+1,e=mk.ev[r],f=ST.flows[r];return`<tr><td>${r}R</td>${e.m.map((v,j)=>`<td>${mWord(j,v)||'−'}</td>`).join('')}<td style="text-align:left">${esc(e.news[2])}</td>${mk.co.map((c,i)=>{const net=f[i].b-f[i].s;return`<td class="num">${pct(Math.round((G.price[r][i]/G.price[r-1][i]-1)*1000)/10)}${c.er.includes(r)?' ★':''}<br><span class="mute" style="font-size:12px">${net>0?'+':''}${net}주</span></td>`}).join('')}</tr>`}).join('');
+  P().innerHTML=`<div class="card"><h2>시장 기록</h2><div class="scroll"><table><thead><tr><th>R</th><th>금리</th><th>환율</th><th>유가</th><th style="text-align:left">헤드라인</th>${mk.co.map(c=>`<th>${esc(c.n)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+  <p class="hint">각 칸: 등락률과 그 라운드 순매수(주). ★ 실적·임상 발표. 등락에는 거시지표, 헤드라인, 공시, 숨은 규칙, 시세 영향, ±3% 잡음이 섞여 있어요.</p></div>`;P().onclick=null}
+
+/* ---------- 방법 ---------- */
+function howto(){
+  P().innerHTML=`<div class="card"><h2>게임 방법</h2>
+  <p><b>목표:</b> ${mk.cfg.R}라운드 뒤 총자산이 가장 많은 사람이 승리. 시작 ${won(mk.cfg.start)}.</p>
+  <h3>주가를 움직이는 것</h3><ul>
+  <li><b>거시지표</b> — 기준금리·환율·유가. 업종마다 반응이 다르고 크기는 숨겨져 있어요.</li>
+  <li><b>헤드라인</b> — 라운드마다 뉴스 한 건.</li>
+  <li><b>공시</b> — 종목마다 실적(바이오는 임상) 발표 두 번. 일정은 공개, 결과는 비밀 정보를 받은 사람만.</li>
+  <li><b>숨은 규칙</b> — 금리가 한 라운드 늦게 반영되는 종목, 환율 상승과 유가 급등이 겹치면 오르는 종목, 다른 종목의 영향이 번지는 공급망 관계가 하나씩 있어요.</li>
+  <li><b>시세 영향</b> — 모두의 순매수가 그 라운드 주가를 최대 ±8% 더 움직여요.</li>
+  ${mk.cfg.late?'<li><b>후반 변동성</b> — 마지막 3라운드는 등락폭 1.5배.</li>':''}</ul>
+  <h3>정보</h3><ul><li>매 라운드 기준금리·환율·유가·헤드라인 중 <b>하나</b>를 제보로 받아요. 사람마다 다른 걸 받아요.</li><li>비밀 정보(민감도, 비교, 실적 결과, 숨은 규칙)는 라운드에 걸쳐 나눠서 와요.</li><li>독점 정보 구매: 다음 라운드 4개 지표를 전부 미리 봐요.</li>${mk.cfg.lastTip?'<li>매 라운드 꼴찌는 제보를 1개 더 받아요.</li>':''}${mk.cfg.ach?'<li>히든 업적을 달성하면 정보 보상이 와요.</li>':''}</ul>
+  <h3>공매도</h3><p style="margin:0">떨어질 종목에 베팅. 지금 가격 × 수량이 담보로 묶이고 내린 만큼 이익, 오른 만큼 손해. 주가가 2배가 되면 강제 청산(담보 전액 손실).</p>
+  ${mk.cfg.cards?'<h3>견제 카드</h3><ul><li><b>매매 추적</b> — 대상의 보유 종목과 지난 라운드 매매를 봐요.</li><li><b>제보 바꿔치기</b> — 대상의 다음 라운드 사전 제보를 가짜로 바꿔요.</li><li><b>보안 강화</b> — 이번 라운드 동안 추적·바꿔치기를 막아요.</li><li><b>역추적</b> — 나에게 카드를 쓴 사람을 알아내요.</li></ul>':''}
+  <h3>대화</h3><p style="margin:0">채팅에 정보를 첨부하면 상대 정보 노트에 자동 기록되고 결과가 나오면 적중·틀림이 표시돼요. 직접 입력은 거짓말도 돼요. 시스템은 거짓말을 벌하지 않아요 — 연합과 배신은 여러분 몫이에요.</p>
+  <button type="button" id="quit" style="margin-top:14px;width:100%">방 나가기</button></div>`;
+  $('#quit').onclick=()=>{const b=$('#quit');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='한 번 더 누르면 나가요 (같은 기기로 다시 들어오면 이어서 가능)';return}fb.update(R_('players/'+uid),{online:false});LS.del('ix2-last');location.hash='';location.reload()};P().onclick=null}
+
+/* ---------- 결과 ---------- */
+function revealModal(r,got,notes){
+  if(!$('#modal').hidden&&$('#mBody [data-reveal]'))closeModal();
+  const e=mk.ev[r],G=Gv(),prev=r===1?mk.init:ST.prices[r-1],np=ST.prices[r],f=ST.flows[r],im=ST.imps[r];
+  const ann=mk.co.flatMap(o=>o.er.map((er,k)=>er===r?`<p style="margin:0 0 6px"><b>[공시]</b> ${esc(o.n)} ${earnLabel(o,k)}: <b class="${o.eg[k]?'up':'dn'}">${earnRes(o,k,o.eg[k])}</b></p>`:'')).join('');
+  const newClue=r>=mk.cfg.R?'':S.clues.filter(o=>o.at===r+1).map(o=>`<div class="ach"><b>새 비밀 정보 도착</b>${clueCard(o.x)}</div>`).join('')+(mk.pub.filter(o=>o.at===r+1).length?`<div class="ach"><b>새로 공개된 기업 정보</b>${mk.pub.filter(o=>o.at===r+1).map(o=>`<div style="margin-top:4px">${esc(clueText(mk,o.x)[1])}</div>`).join('')}</div>`:'');
+  const pv=S.tot[r-1]??mk.cfg.start;
+  const faked=(S.fakeTips||{})[r]?`<div class="alert" style="background:var(--up);color:#fff">이번 라운드 내 사전 제보가 실제와 달랐어요. 누군가 바꿔치기했을 수 있어요.${mk.cfg.cards?' \'작전\' 탭의 역추적으로 범인을 찾을 수 있어요.':''}</div>`:'';
+  openModal(`<h2 data-reveal>${r}라운드 결과</h2><div class="chips">${e.m.map((v,j)=>`<span>${FS[j]} ${mWord(j,v)||'−'}</span>`).join('')}</div><div class="news">「${esc(e.news[2])}」</div>${ann}
+  <table><tbody>${mk.co.map((c,i)=>`<tr><td>${esc(c.n)}</td><td class="num"><b>${np[i].toLocaleString('ko-KR')}</b></td><td class="num">${pct(Math.round((np[i]/prev[i]-1)*1000)/10)}</td><td class="num mute" style="font-size:12px">순매수 ${f[i].b-f[i].s>0?'+':''}${f[i].b-f[i].s} · 영향 ${im[i]}%</td></tr>`).join('')}</tbody></table>
+  <p style="margin:6px 0">내 총자산 <b>${won(S.tot[r])}</b> ${pct(Math.round((S.tot[r]/pv-1)*1000)/10)} · 순위는 '순위·기록' 탭에서</p>${(()=>{const ps=predScore(mk,(S.pred||{})[r],prev,np);return ps.n?`<p style="margin:6px 0">내 예측 <b>${ps.hit} / ${ps.n}</b> 적중</p>`:''})()}${faked}
+  ${notes.map(t=>`<div class="alert">${esc(t)}</div>`).join('')}
+  ${got.map(a=>{const m=MS.find(x=>x.id===a.id);return`<div class="ach"><b>히든 업적 「${m.n}」</b> <span class="mute">${m.d}</span>${a.item?clueCard(a.item,'보상'):''}</div>`}).join('')}${newClue}
+  <button type="button" class="go" id="mNext">${r>=mk.cfg.R||done()?'최종 결과 보기':'확인 (시간은 이미 흐르고 있어요)'}</button>`);
+  $('#mNext').onclick=()=>{closeModal();if(r>=mk.cfg.R||done())tab='market';render()}}
+function endPanel(){
+  const R=lastR(),ids=roster(),fin=u=>u===uid?assetOf(S,curPrice()):(PL[u]&&PL[u].gen===ST.gen?PL[u].total:null);
+  const st=ids.map(u=>({u,v:fin(u)})).sort((a,b)=>(b.v||0)-(a.v||0));
+  P().innerHTML=`<div class="card"><h2>${ST.stopped?`게임 중단 (${R}라운드까지)`:'최종 순위'}</h2><ol class="log rank">${st.map((x,i)=>`<li><b class="num">${i+1}위</b><span>${esc(nameOf(x.u))}${x.u===uid?' (나)':''}</span><span class="num">${x.v!=null?won(x.v):'집계 대기'}</span></li>`).join('')}</ol>
+  ${isHost()?'<button type="button" class="go" id="toLobby">대기실로 (같은 멤버로 새 게임)</button>':'<p class="hint">방장이 새 게임을 열면 자동으로 대기실로 이동해요.</p>'}</div>
+  <div class="card"><h2>라운드별 복기</h2><p class="hint" style="margin-top:0">각 종목이 왜 움직였는지 요인별로 나눠 봤어요. 라운드를 눌러 펼치세요.</p>${reviewHtml(mk,R,k=>Gv().price[k],null,(r,i)=>ST.imps[r][i])}</div>
+  <div class="card"><h2>숨은 구조 공개</h2>${mk.co.map((o,i)=>`<div class="doc"><b>${esc(o.n)} <span class="tag">${o.sec}</span></b><br>${o.coef.map((v,j)=>v?`${F[j]} ${UPW[j]} 시 ${sg(v)}`:`${F[j]} 영향 없음`).join('<br>')}<br>${o.er.map((r,k)=>`${r}R ${earnLabel(o,k)}: ${earnRes(o,k,o.eg[k])}`).join(' · ')}</div>`).join('')}
+  <div class="doc"><b>숨은 규칙</b><br>시차: ${esc(mk.co[mk.lagI].n)} (금리가 한 라운드 늦게 반영)<br>조건부: ${esc(mk.co[mk.condI].n)} (환율 상승 + 유가 급등 시 +25%)<br>공급망: ${esc(mk.co[mk.supA].n)} → ${esc(mk.co[mk.supB].n)} (영향 절반 전달)</div>
+  <p class="hint">시드: ${esc(mk.cfg.seed)} — 같은 시드로 다시 하면 같은 시장이에요.</p></div>
+  ${S.cardRes.length?`<div class="card"><h2>내 작전 기록</h2><ul class="log">${S.cardRes.map(x=>`<li><span class="mute">${x.r}R</span> ${cardResultHtml(x)}</li>`).join('')}</ul></div>`:''}`;
+  const tl=$('#toLobby');if(tl)tl.onclick=()=>{if(!tl.dataset.arm){tl.dataset.arm=1;tl.textContent='한 번 더 눌러 대기실로';return}act.restart()};P().onclick=null}
+
+boot();
+
+</script>
+</body></html>
