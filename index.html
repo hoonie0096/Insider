@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>인사이더 거래소 온라인</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 친구끼리 벌이는 객장 승부 — 긴장감 있고 장난스럽게
+   IDEA: 증권사 객장의 시세판 + 봉투에 든 내부 문서
+   PICTURE: 종목 시세판 자체가 화면 (한국식: 빨강 상승, 파랑 하락)
+   COLOUR and TYPE: 자주색 밴드 #2a1238, 종이색 바탕, 겨자 #f2b705 포인트 / Black Han Sans + IBM Plex Sans KR
+   LAYOUT: 폰 우선 한 열, 상단 상태, 탭, 하단 고정 마감 버튼 */
+:root{color-scheme:light dark;--bg:light-dark(#f6f2ea,#141017);--card:light-dark(#fff,#201a26);--ink:light-dark(#17121c,#f2edf5);--mute:light-dark(#6c6474,#a89fb0);--line:light-dark(#e3dbe3,#352c3c);--band:#2a1238;--up:light-dark(#d81f36,#ff5d6c);--dn:light-dark(#1d5fe0,#6a97ff);--acc:#f2b705}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}.up{color:var(--up)}.dn{color:var(--dn)}.mute{color:var(--mute)}
+button,input,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px}
+button{cursor:pointer;font-weight:700}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<body>
+
+<style>
+header{background:var(--band);color:#fff}
+header .wrap{padding-top:20px;padding-bottom:14px;display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
+h1{font:400 clamp(30px,8vw,44px)/1.05 "Black Han Sans",sans-serif;margin:0;letter-spacing:.5px}
+h1 b{color:var(--acc);font-weight:400}
+.status{font-size:14px;opacity:.85}
+.ticker{overflow:hidden;border-top:1px solid #ffffff22;background:#1d0b28;white-space:nowrap;font-size:14px}
+.ticker div{display:inline-block;padding:8px 0;animation:tk 28s linear infinite}
+.ticker span{margin-right:28px}.ticker .up{color:#ff7584}.ticker .dn{color:#86abff}
+@keyframes tk{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+</style>
+<header><div class="wrap"><h1>인사이더 <b>거래소</b></h1><div class="status" id="status">연결 중…</div></div><div class="ticker" id="ticker" hidden></div></header>
+
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}
+.setup label{display:block;font-weight:600;margin:14px 0 6px}.setup input,.setup select,.setup textarea{width:100%}
+textarea{font:inherit;font-size:15px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px;min-height:120px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+.go{background:var(--band);color:#fff;border-color:var(--band);width:100%;margin-top:18px;font-size:17px}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+h2{font:400 24px/1.1 "Black Han Sans",sans-serif;margin:0 0 10px}
+pre{background:light-dark(#f1ecf4,#120e15);border-radius:10px;padding:10px;font-size:12px;overflow-x:auto}
+.plist{list-style:none;padding:0;margin:8px 0}.plist li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-right:6px;vertical-align:1px}.dot.on{background:#2bb673}
+</style>
+<main class="wrap" id="cfgView" hidden>
+  <div class="card setup">
+    <h2>서버 연결 설정</h2>
+    <p class="hint" style="margin-top:0">방장이 처음 한 번만 해요. Firebase 콘솔의 웹 앱 설정 코드(<code>const firebaseConfig = {…}</code>)를 통째로 붙여넣으세요. 저장하면 친구들에게 보낼 <b>초대 링크</b>가 만들어져요. 친구들은 그 링크로 들어오면 설정 없이 바로 참가해요.</p>
+    <label for="cfgIn">firebaseConfig</label><textarea id="cfgIn" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, … };"></textarea>
+    <label for="dbIn">Realtime Database URL (설정 코드에 databaseURL이 없을 때만)</label><input id="dbIn" placeholder="https://프로젝트-default-rtdb.asia-southeast1.firebasedatabase.app">
+    <button class="go" id="cfgSave" type="button">저장하고 시작</button><p class="msg" id="cfgMsg"></p>
+    <details style="margin-top:14px"><summary>Realtime Database 보안 규칙 (복사해서 규칙 탭에 붙여넣기)</summary><pre id="rulesTxt"></pre><button type="button" id="rulesCopy">규칙 복사</button></details>
+  </div>
+</main>
+
+<main class="wrap" id="lobbyView" hidden>
+  <div class="card setup">
+    <h2>입장</h2>
+    <label for="nmIn">내 이름</label><input id="nmIn" maxlength="12" placeholder="닉네임">
+    <label for="roomIn">방 코드로 참가</label>
+    <div class="row"><input id="roomIn" maxlength="6" autocomplete="off" placeholder="예: KXQMT" style="text-transform:uppercase"><button id="joinBtn" type="button" style="flex:0 0 auto">참가</button></div>
+    <h3 style="font-size:16px;margin:22px 0 0">또는 새 방 만들기 (내가 진행자)</h3>
+    <label for="tIn">라운드 시간</label><select id="tIn"><option value="2">2분</option><option value="3">3분</option><option value="4" selected>4분</option><option value="5">5분</option></select>
+    <button class="go" id="createBtn" type="button">방 만들기</button>
+    <p class="msg" id="lobMsg" role="status"></p>
+    <p class="hint"><a href="#" id="resetCfg">서버 설정 다시 하기</a></p>
+  </div>
+</main>
+
+<main class="wrap" id="waitView" hidden>
+  <div class="card">
+    <h2>대기실 · <span class="num" id="wCode"></span></h2>
+    <p class="hint" style="margin-top:0">초대 링크를 단톡방에 보내세요. 링크로 들어오면 방 코드가 자동으로 입력돼요.</p>
+    <button type="button" id="invCopy" style="width:100%;margin-top:8px">초대 링크 복사</button>
+    <ul class="plist" id="wList"></ul>
+    <p class="hint" id="wInfo"></p>
+    <button class="go" id="startBtn" type="button" hidden>게임 시작</button>
+  </div>
+  <div class="card" id="wChat"></div>
+</main>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0 8px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.sum small{display:block;color:var(--mute);font-size:13px}.sum b{font-size:clamp(15px,4vw,19px)}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:12px 0 4px;padding-bottom:4px}
+.tabs button{flex:0 0 auto;border-radius:999px;font-weight:600;position:relative}.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.badge{background:var(--up);color:#fff;border-radius:999px;font-size:12px;padding:0 6px;margin-left:4px}
+.alert{background:var(--acc);color:#241300;border-radius:12px;padding:10px 14px;font-weight:700;margin:8px 0}
+</style>
+<section class="wrap" id="game" hidden>
+  <div class="sum"><div><small>현금</small><b class="num" id="sCash"></b></div><div><small>주식 평가</small><b class="num" id="sStock"></b></div><div><small>총자산</small><b class="num" id="sTotal"></b></div></div>
+  <div id="voteAlert"></div>
+  <nav class="tabs" role="tablist" id="tabs"></nav>
+  <div id="panel"></div>
+</section>
+
+<style>
+.co{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:16px 0;border-bottom:1px solid var(--line)}
+.co:last-child{border-bottom:0}
+.co h3{margin:0;font-size:18px}.co .px{font-size:22px;font-weight:700;text-align:right}
+.co svg{width:100%;height:34px;grid-column:1/-1}
+.co .own{font-size:14px;color:var(--mute)}
+.trade{grid-column:1/-1;display:grid;grid-template-columns:44px minmax(0,1fr) 44px minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:6px}
+.trade input{text-align:center;padding:0 4px}.trade button{padding:0 6px}
+.buy{background:var(--up);color:#fff;border-color:transparent}.sell{background:var(--dn);color:#fff;border-color:transparent}
+.msg{min-height:22px;font-size:14px;color:var(--up);margin:6px 0}
+.doc{border:1px dashed var(--mute);border-radius:12px;padding:12px 14px;margin:10px 0;background:light-dark(#fffbea,#2a2414)}
+.doc b{display:block}.doc small{display:block;color:var(--mute);font-size:12px;margin-bottom:2px}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;margin-left:6px;background:var(--band);color:#fff;vertical-align:2px}
+.desc{font-size:13px;color:var(--mute);margin:2px 0}
+.news{border-left:4px solid var(--acc);padding:8px 12px;margin:8px 0 12px;background:light-dark(#fff8dc,#2a2414);font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.log{list-style:none;padding:0;margin:8px 0;font-size:14px}.log li{padding:6px 0;border-bottom:1px solid var(--line)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}.chips span{background:var(--band);color:#fff;border-radius:999px;padding:6px 14px;font-weight:700}
+.cp{display:block;margin-top:8px;min-height:36px;font-size:14px;padding:0 12px}
+.ach{border:2px solid var(--acc);border-radius:12px;padding:10px 14px;margin:10px 0}
+.rank li{display:grid;grid-template-columns:2.6em minmax(0,1fr) auto;gap:8px;align-items:center}
+.msgs{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow-y:auto;padding:4px 0;margin-bottom:10px}
+.m{max-width:85%;padding:8px 12px;border-radius:14px;background:light-dark(#efe9f2,#2c2433);font-size:15px;overflow-wrap:anywhere}
+.m.me{align-self:flex-end;background:var(--band);color:#fff}.m.dm{border:2px dashed var(--acc)}
+.m small{display:block;font-size:12px;opacity:.75}
+.vf{display:inline-block;font-size:12px;font-weight:700;background:#2bb673;color:#fff;border-radius:6px;padding:0 6px;margin-left:4px}
+.vote{border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
+</style>
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.clock{max-width:688px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:16px}.clock .num{font-size:26px;color:var(--up)}
+.modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.modal .card{width:100%;max-width:460px;max-height:88vh;overflow:auto;margin:0}
+.big{font:400 clamp(36px,11vw,56px)/1.05 "Black Han Sans",sans-serif;margin:8px 0}
+</style>
+<div class="bar" id="bar" hidden><div class="clock" id="clock"></div></div>
+<div class="modal" id="modal" hidden><div class="card" id="mBody"></div></div>
+<script type="module">
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won=n=>Math.round(n).toLocaleString('ko-KR')+'원';
+const sg=v=>v>0?'+'+v+'%':v<0?'−'+Math.abs(v)+'%':'영향 없음';
+const pctTxt=v=>v>0?`<span class="up">▲${v}%</span>`:v<0?`<span class="dn">▼${Math.abs(v)}%</span>`:`<span class="mute">0%</span>`;
+const mmss=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+function seedOf(s){let h=1779033703^s.length;for(let i=0;i<s.length;i++){h=Math.imul(h^s.charCodeAt(i),3432918353);h=h<<13|h>>>19}h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return (h^h>>>16)>>>0}
+function rngOf(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const ROUNDS=12,START=500000;
+const F=['기준금리','원/달러 환율','국제유가'],UPW=['인상','상승','급등'],MIDW=['동결','','보합'],DNW=['인하','하락','급락'];
+const SECT={
+ semi:{n:'반도체',d:'매출 대부분이 수출, 대규모 설비투자로 차입 부담',names:['한강전자','은하반도체'],s:[-1,1,0]},
+ auto:{n:'자동차',d:'수출 비중이 높고 철강·물류비에 민감',names:['번개모터스','새벽자동차'],s:[-1,1,-1]},
+ bio:{n:'바이오',d:'적자 성장주, 임상 결과가 기업가치를 좌우',names:['별빛바이오','온누리제약'],s:[-2,0,0]},
+ cons:{n:'건설',d:'PF 차입이 많고 자재 운송비 부담',names:['두꺼비건설','한빛E&C'],s:[-2,0,-1]},
+ air:{n:'항공',d:'항공유와 기체 리스료를 달러로 지급',names:['구름항공','제비에어'],s:[0,-1,-2]},
+ ship:{n:'해운',d:'운임은 달러로 받고 선박 연료비는 부담',names:['파도해운','고래마린'],s:[0,1,-1]},
+ chem:{n:'정유·화학',d:'원유를 수입해 정제·판매, 재고평가 이익 존재',names:['은하에너지','바다케미칼'],s:[0,-1,2]},
+ food:{n:'식품',d:'곡물·원당 등 원재료 대부분을 수입',names:['호랑이식품','들녘푸드'],s:[0,-1,-1]},
+ bank:{n:'은행',d:'예대마진이 이익의 핵심, 고배당 기조',names:['소나무금융','한마음은행'],s:[2,0,0]},
+ ent:{n:'엔터',d:'해외 공연·음원 매출 비중이 빠르게 확대',names:['달토끼엔터','별무리뮤직'],s:[-1,1,0]}
+};
+const NEWS=[
+ ['semi',25,'美, 대중 반도체 장비 수출규제 완화'],['semi',-20,'빅테크 AI 서버 투자 축소 검토'],['semi',15,'메모리 고정거래가격 3개월 연속 상승'],
+ ['auto',20,'정부, 전기차 구매보조금 확대'],['auto',-25,'주력 차종 대규모 리콜 결정'],['auto',-15,'美, 수입차 관세 인상 검토'],
+ ['bio',30,'식약처, 혁신신약 신속심사 제도 도입'],['bio',-20,'금감원, 바이오 업계 회계감리 착수'],['bio',15,'글로벌 제약사 기술이전 계약 잇따라'],
+ ['cons',20,'정부, 수도권 주택공급 대책 발표'],['cons',-25,'부동산 PF 부실 우려 확산',{bank:-10}],['cons',15,'중동 대형 플랜트 수주 소식'],
+ ['air',20,'해외여행 수요 사상 최대 기록'],['air',-20,'기체 결함으로 일부 노선 운항 중단'],['air',15,'중국 단체관광 전면 재개'],
+ ['ship',30,'홍해 물류 차질로 컨테이너 운임 급등',{food:-5}],['ship',-20,'WTO, 글로벌 교역량 감소 전망'],['ship',-15,'신조선 대량 인도로 선복 과잉 우려'],
+ ['chem',20,'정제마진 3년 만에 최고치'],['chem',-20,'정부, 탄소세 조기 도입 검토'],['chem',15,'중국 석유화학 설비 감산 발표'],
+ ['food',20,'K-푸드 수출 사상 최대'],['food',-20,'이상기후로 국제 곡물가 급등'],['food',-10,'정부, 식품업계 가격 인상 자제 요청'],
+ ['bank',20,'밸류업 정책으로 배당 과세 완화'],['bank',-20,'국회, 은행 초과이익 환수 논의'],['bank',-10,'가계대출 연체율 상승'],
+ ['ent',25,'K-팝 월드투어 역대 최고 매출'],['ent',-25,'중국 한한령 재부각'],['ent',15,'글로벌 OTT와 대형 IP 계약'],
+ ['*',-8,'글로벌 경기침체 우려 확산'],['*',8,'외국인 대규모 순매수 유입'],['*',-6,'美 국채금리 급등에 위험자산 회피'],['*',6,'정부, 증시 부양책 발표']
+];
+const MS=[
+ {id:'gain10',n:'첫 수익',d:'총자산이 시작 대비 +10%를 넘었다',rw:{t:'rep'}},
+ {id:'gain50',n:'큰손',d:'총자산이 시작 대비 +50%를 넘었다',rw:{t:'tip',j:3}},
+ {id:'loss20',n:'바닥을 찍다',d:'총자산이 시작 대비 −20% 이하로 떨어졌다',rw:{t:'earn'}},
+ {id:'div',n:'분산투자',d:'다섯 종목을 모두 보유한 채 라운드를 마감했다',rw:{t:'rep'}},
+ {id:'allin',n:'몰빵',d:'한 종목 비중 70% 이상으로 라운드를 마감했다',rw:{t:'tip',j:0}},
+ {id:'cash',n:'현금이 왕',d:'3라운드 연속 현금 비중 90% 이상으로 마감했다',rw:{t:'tip',j:3}},
+ {id:'contra',n:'역발상',d:'직전 라운드에 10% 넘게 빠진 종목을 샀다',rw:{t:'repOf'}},
+ {id:'hold',n:'뚝심',d:'같은 종목을 5라운드 연속 보유한 채 마감했다',rw:{t:'rep'}},
+ {id:'cut',n:'손절의 미학',d:'평단가보다 싸게 팔았다',rw:{t:'tip',j:1}},
+ {id:'streak',n:'연승 행진',d:'3라운드 연속 총자산이 늘었다',rw:{t:'earn'}}
+];
+function makeGame(code){
+  const R=rngOf(seedOf('IX3|'+code));
+  const pk=a=>a[Math.floor(R()*a.length)];
+  const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const keys=shuf(Object.keys(SECT)).slice(0,5);
+  const eR=shuf([2,3,4,5,6,7,8,9,10,11,12]);
+  const co=keys.map((k,i)=>{const S=SECT[k];return{k,n:pk(S.names),sec:S.n,d:S.d,
+    coef:S.s.map(v=>v===0?0:Math.sign(v)*(Math.abs(v)===2?pk([18,20,25]):pk([8,10,12,15]))),
+    er:[eR[i*2],eR[i*2+1]].sort((a,b)=>a-b),eg:[R()<.5,R()<.5],ev:k==='bio'?30:pk([20,25])}});
+  const init=co.map(()=>8000+Math.floor(R()*25)*500);
+  const pool=shuf(NEWS.filter(n=>n[0]==='*'||keys.includes(n[0]))).slice(0,ROUNDS);
+  const ev=[null];
+  for(let r=1;r<=ROUNDS;r++){const a=R(),b=R(),c=R();ev.push({m:[a<.25?1:a<.75?0:-1,b<.5?1:-1,c<.3?1:c<.7?0:-1],news:pool[r-1]})}
+  const price=[init],chg=[init.map(()=>0)];
+  for(let r=1;r<=ROUNDS;r++){
+    const e=ev[r],p=[],c=[];
+    co.forEach((o,i)=>{
+      let pct=o.coef.reduce((s,v,j)=>s+v*e.m[j],0);
+      const [nk,nv,,sp]=e.news;
+      if(nk==='*'||nk===o.k)pct+=nv; if(sp&&sp[o.k])pct+=sp[o.k];
+      o.er.forEach((er,k)=>{if(er===r)pct+=o.eg[k]?o.ev:-o.ev});
+      pct+=Math.round(R()*6-3);
+      pct=Math.max(-50,Math.min(60,pct));
+      const old=price[r-1][i],nw=Math.max(1000,Math.round(old*(1+pct/100)/100)*100);
+      p.push(nw);c.push(Math.round((nw-old)/old*1000)/10)});
+    price.push(p);chg.push(c)}
+  const reps=shuf(co.flatMap((o,i)=>o.coef.map((v,j)=>({t:'rep',i,j}))).filter(x=>co[x.i].coef[x.j]!==0));
+  return{co,ev,price,chg,reps}
+}
+const roundCode=(code,r)=>String(1000+seedOf('CODE|'+code+'|'+r)%9000);
+const GK=()=>S.code+'|'+(S.day||'');
+const cfgCode=()=>seedOf([GK(),S.mode,S.mode==='auto'?S.t0+'/'+S.T:''].join('|')).toString(36).slice(-4).toUpperCase();
+function dealInfo(){
+  const R=rngOf(seedOf('DEAL2|'+GK()+'|'+S.name)),pk=a=>a.length?a.splice(Math.floor(R()*a.length),1)[0]:null;
+  const earn=G.co.flatMap((o,i)=>[{t:'earn',i,k:0},{t:'earn',i,k:1}]),reps=G.reps.slice();
+  return[pk(earn),pk(earn),pk(reps)].filter(Boolean)}
+const tipJ=r=>seedOf('TIP|'+GK()+'|'+S.name+'|'+r)%4;
+function schedule(){
+  const it=dealInfo().map(x=>({x,dl:x.t==='earn'?G.co[x.i].er[x.k]:99})).sort((a,b)=>a.dl-b.dl);
+  const n=it.length;return it.map((o,k)=>({x:o.x,at:Math.min(o.dl,n<=4?[1,4,7,10][k]:1+Math.floor(k*10/n))}))}
+const BUY=250000,BUYMAX=2;
+const bought=()=>(S.buys||[]).flatMap(b=>[0,1,2,3].map(j=>({t:'tip',r:b.r,j})));
+const myItems=()=>schedule().filter(o=>o.at<=Math.min(S.round,ROUNDS)).map(o=>o.x);
+const mWord=(j,v)=>v>0?UPW[j]:v<0?DNW[j]:MIDW[j];
+const earnLabel=(o,k)=>o.k==='bio'?(k?'임상 3상 결과':'임상 2상 결과'):(k?'하반기 실적':'상반기 실적');
+const earnRes=(o,k)=>o.k==='bio'?(o.eg[k]?'성공':'실패'):(o.eg[k]?'어닝 서프라이즈':'어닝 쇼크');
+const tipLine=(r,j)=>{const e=G.ev[r];if(j===3)return['언론사 엠바고 기사',`${r}R 헤드라인: 「${esc(e.news[2])}」`];
+  return[['한국은행 금통위 소식통','외환 딜러 메신저','원자재 브로커'][j],`${r}R ${F[j]}: <b style="display:inline">${mWord(j,e.m[j])}</b>${j===0?' 가닥':j===1?' 압력':' 전망'}`]};
+const keyOf=x=>x.t==='rep'?'R'+x.i+x.j:x.t==='earn'?'E'+x.i+x.k:'T'+x.r.toString(16)+x.j;
+const sigOf=k=>seedOf('SIG|'+GK()+'|'+k).toString(36).slice(-4).toUpperCase();
+const cpb=x=>`<button type="button" class="cp" data-copy="${keyOf(x)}">공유</button>`;
+function itemHtml(x,tag,nb){
+  if(x.t==='tip'){const[s,t]=tipLine(x.r,x.j);return`<div class="doc"><small>${tag||''}${s}</small>${t}${nb?'':cpb(x)}</div>`}
+  const o=G.co[x.i];
+  if(x.t==='earn')return`<div class="doc"><small>${tag||''}내부자 정보 · 미공개 중요정보</small><b>${esc(o.n)} ${o.er[x.k]}R ${earnLabel(o,x.k)}</b>결과: <b style="display:inline" class="${o.eg[x.k]?'up':'dn'}">${earnRes(o,x.k)}</b> — 발표 라운드에 주가 ${sg(o.eg[x.k]?o.ev:-o.ev)} 반영${nb?'':cpb(x)}</div>`;
+  const v=o.coef[x.j],mid=MIDW[x.j]&&v?`, ${MIDW[x.j]} 시 영향 없음`:'';
+  return`<div class="doc"><small>${tag||''}증권사 리서치 노트</small><b>${esc(o.n)} · ${F[x.j]} 민감도</b>${v?`${F[x.j]} ${UPW[x.j]} 시 ${sg(v)}, ${DNW[x.j]} 시 ${sg(-v)}${mid}`:`${F[x.j]} 변화에 사실상 반응하지 않음`}${nb?'':cpb(x)}</div>`}
+
+
+function itemText(x){const d=document.createElement('div');d.innerHTML=itemHtml(x,'',true).replace(/<\/small>/g,' — </small>').replace(/<\/b>/g,' </b>');return'[인사이더 거래소] '+d.textContent.replace(/\s+/g,' ').trim()}
+function parseKey(k){let m;
+  if(m=k.match(/^R([0-4])([0-2])$/))return{t:'rep',i:+m[1],j:+m[2]};
+  if(m=k.match(/^E([0-4])([01])$/))return{t:'earn',i:+m[1],k:+m[2]};
+  if(m=k.match(/^T([1-9a-c])([0-3])$/))return{t:'tip',r:parseInt(m[1],16),j:+m[2]};return null}
+function copyItem(btn){
+  const x=parseKey(btn.dataset.copy);if(!x)return;const t=itemText(x);
+  const ok=()=>{btn.textContent='복사됨 — 카톡에 붙여넣기';setTimeout(()=>{btn.textContent='공유용 복사'},2500)};
+  try{navigator.clipboard.writeText(t).then(ok,()=>manual(t))}catch(e){manual(t)}}
+function manual(t){mBody.innerHTML=`<h2>공유용 텍스트</h2><p class="mute" style="margin:0">길게 눌러 복사하세요.</p><textarea readonly style="width:100%;min-height:120px;font:inherit;margin:8px 0;padding:8px;border-radius:10px">${esc(t)}</textarea><button class="go" id="mClose2" type="button">닫기</button>`;modal.hidden=false;$('#mClose2').onclick=()=>modal.hidden=true}
+
+/* ---------- 히든 업적 ---------- */
+function closeRound(r){
+  const pr=G.price[r],sv=S.sh.reduce((s,q,i)=>s+q*pr[i],0),tot=S.cash+sv;
+  S.tot[r]=tot;S.cs=S.cash/tot>=.9?(S.cs||0)+1:0;
+  S.hd=(S.hd||[0,0,0,0,0]).map((h,i)=>S.sh[i]>0?h+1:0);const T=S.tot;
+  const cond={gain10:tot>=START*1.1,gain50:tot>=START*1.5,loss20:tot<=START*.8,div:S.sh.every(q=>q>0),
+    allin:S.sh.some((q,i)=>q*pr[i]>=.7*tot),cash:S.cs>=3,contra:S.fl.contra!=null,hold:S.hd.some(h=>h>=5),cut:!!S.fl.cut,
+    streak:r>=3&&T[r]>T[r-1]&&T[r-1]>T[r-2]&&T[r-2]>T[r-3]};
+  const got=[];
+  MS.forEach(m=>{if(cond[m.id]&&!S.ach.some(a=>a.id===m.id)){const a={id:m.id,r,item:reward(m,r)};S.ach.push(a);got.push(a)}});
+  S.fl={};S.round=r+1;return got}
+function reward(m,r){
+  const R=rngOf(seedOf('RW|'+GK()+'|'+S.name+'|'+m.id)),pk=a=>a.length?a[Math.floor(R()*a.length)]:null;
+  const have=[...dealInfo(),...bought(),...S.ach.map(a=>a.item).filter(Boolean)];
+  const has=x=>have.some(h=>h.t===x.t&&h.i===x.i&&h.j===x.j&&h.k===x.k);
+  const reps=G.co.flatMap((o,i)=>[0,1,2].map(j=>({t:'rep',i,j}))).filter(x=>!has(x));
+  const next=r+1;
+  if(m.rw.t==='tip'){if(next>ROUNDS)return null;let j=m.rw.j;if(j===tipJ(next))j=(j+1)%4;return{t:'tip',r:next,j}}
+  if(m.rw.t==='earn'){const e=G.co.flatMap((o,i)=>[0,1].map(k=>({t:'earn',i,k}))).filter(x=>G.co[x.i].er[x.k]>r&&!has(x));const x=pk(e);if(x)return x}
+  if(m.rw.t==='repOf'){const x=pk(reps.filter(x=>x.i===S.fl.contra));if(x)return x}
+  return pk(reps)||(next<=ROUNDS?{t:'tip',r:next,j:3}:null)}
+const achHtml=(a,nb)=>{const m=MS.find(x=>x.id===a.id);return`<div class="ach"><b>히든 업적 「${m.n}」</b> <span class="mute">${a.r}R · ${m.d}</span>${a.item?itemHtml(a.item,'보상 · ',nb):'<p class="mute" style="margin:4px 0 0">마지막 라운드라 보상 정보는 없어요.</p>'}</div>`};
+
+
+/* ---------- 정보 노트 ---------- */
+const VALS=[['인상','동결','인하'],['상승','하락'],['급등','보합','급락']];
+const wordV=(j,w)=>w===UPW[j]?1:w===DNW[j]?-1:0;
+function parseClaim(t){
+  t=String(t);let m;
+  if(m=t.match(/(\d+)R 헤드라인: ?「(.+?)」/))return{k:'n',rr:+m[1],txt:m[2]};
+  if(m=t.match(/(\d+)R (기준금리|원\/달러 환율|국제유가): ?(인상|동결|인하|상승|하락|급등|보합|급락)/)){const j=F.indexOf(m[2]);return{k:'m',rr:+m[1],j,v:wordV(j,m[3])}}
+  const i=G.co.findIndex(o=>t.includes(o.n));
+  if(i>=0){const o=G.co[i];
+    if(m=t.match(/(상반기 실적|하반기 실적|임상 2상 결과|임상 3상 결과)/)){const g=/서프라이즈|성공/.test(t)?true:/쇼크|실패/.test(t)?false:null;if(g!==null)return{k:'e',i,kk:/하반기|3상/.test(m[1])?1:0,g}}
+    const j=F.findIndex(f=>t.includes(f+' '+UPW[F.indexOf(f)])||t.includes(f+' 민감도')||t.includes(f+' 변화'));
+    if(j>=0){if(/반응하지 않음/.test(t))return{k:'s',i,j,v:0};if(m=t.match(new RegExp(UPW[j]+' 시 ([+−-])(\\d+)%')))return{k:'s',i,j,v:(m[1]==='+'?1:-1)*+m[2]}}}
+  return{k:'x',txt:t.replace(/^\[인사이더 거래소\]\s*/,'').slice(0,200)}}
+function judge(n){
+  if(n.k==='m')return n.rr<S.round?(G.ev[n.rr].m[n.j]===n.v?1:-1):0;
+  if(n.k==='n')return n.rr<S.round?(G.ev[n.rr].news[2]===n.txt?1:-1):0;
+  if(n.k==='e'){const o=G.co[n.i];return o.er[n.kk]<S.round?(o.eg[n.kk]===n.g?1:-1):0}
+  if(n.k==='s')return done()?(G.co[n.i].coef[n.j]===n.v?1:-1):0;
+  return null}
+function noteTxt(n){
+  if(n.k==='m')return`${n.rr}R ${F[n.j]} <b>${mWord(n.j,n.v)}</b>`;
+  if(n.k==='n')return`${n.rr}R 헤드라인 「${esc(n.txt)}」`;
+  if(n.k==='e'){const o=G.co[n.i];return`${esc(o.n)} ${o.er[n.kk]}R ${earnLabel(o,n.kk)} <b>${n.g?(o.k==='bio'?'성공':'서프라이즈'):(o.k==='bio'?'실패':'쇼크')}</b>`}
+  if(n.k==='s')return`${esc(G.co[n.i].n)} · ${F[n.j]} ${UPW[n.j]} 시 <b>${sg(n.v)}</b>`;
+  return esc(n.txt)}
+const mark=v=>v===1?'<b class="up">적중</b>':v===-1?'<b class="dn">틀림</b>':v===0?'<span class="mute">대기</span>':'';
+const sameKey=(a,b)=>a.k===b.k&&(a.k==='m'?a.rr===b.rr&&a.j===b.j:a.k==='n'?a.rr===b.rr:a.k==='e'?a.i===b.i&&a.kk===b.kk:a.k==='s'?a.i===b.i&&a.j===b.j:false);
+const sameVal=(a,b)=>a.k==='m'||a.k==='s'?a.v===b.v:a.k==='n'?a.txt===b.txt:a.k==='e'?a.g===b.g:false;
+function myClaims(){ /* 내가 직접 가진 정보를 노트와 같은 형식으로 */
+  const tips=Array.from({length:Math.min(S.round,ROUNDS)},(_,k)=>({t:'tip',r:k+1,j:tipJ(k+1)}));
+  return[...myItems(),...bought(),...S.ach.map(a=>a.item).filter(Boolean),...tips].map(x=>{
+    if(x.t==='tip')return x.j===3?{k:'n',rr:x.r,txt:G.ev[x.r].news[2]}:{k:'m',rr:x.r,j:x.j,v:G.ev[x.r].m[x.j]};
+    if(x.t==='earn')return{k:'e',i:x.i,kk:x.k,g:G.co[x.i].eg[x.k]};
+    return{k:'s',i:x.i,j:x.j,v:G.co[x.i].coef[x.j]}})}
+let nkind='m';
+function noteForm(){
+  const co=G.co.map((o,i)=>`<option value="${i}">${esc(o.n)}</option>`).join('');
+  const rs=Array.from({length:ROUNDS},(_,k)=>`<option value="${k+1}"${k+1===Math.min(S.round,ROUNDS)?' selected':''}>${k+1}R</option>`).join('');
+  const f={m:`<select id="nR" aria-label="라운드">${rs}</select><select id="nJ" aria-label="지표">${F.map((x,j)=>`<option value="${j}">${x}</option>`).join('')}</select><select id="nV" aria-label="값"></select>`,
+    e:`<select id="nI" aria-label="종목">${co}</select><select id="nK" aria-label="발표"><option value="0">첫 번째 발표</option><option value="1">두 번째 발표</option></select><select id="nG" aria-label="결과"><option value="1">좋음 (서프라이즈·성공)</option><option value="0">나쁨 (쇼크·실패)</option></select>`,
+    s:`<select id="nI" aria-label="종목">${co}</select><select id="nJ" aria-label="지표">${F.map((x,j)=>`<option value="${j}">${x}</option>`).join('')}</select><input id="nN" inputmode="numeric" placeholder="상승·인상 시 % (예: -20)" aria-label="민감도">`,
+    x:`<input id="nT" maxlength="200" placeholder="자유 메모" aria-label="메모">`}[nkind];
+  return`<div class="row" style="margin-top:8px"><select id="nKind" aria-label="종류">${[['m','라운드 지표'],['e','실적 결과'],['s','종목 민감도'],['x','메모']].map(([k,l])=>`<option value="${k}"${k===nkind?' selected':''}>${l}</option>`).join('')}</select></div><div class="row" style="margin-top:8px">${f}</div>`}
+function fillV(){const j=$('#nJ'),v=$('#nV');if(!j||!v)return;v.innerHTML=VALS[+j.value].map(w=>`<option>${w}</option>`).join('')}
+function addNote(n,src){(S.notes=S.notes||[]).push({...n,src:src||'?',at:Math.min(S.round,ROUNDS),id:Date.now()+Math.random()});save()}
+function note(){
+  const N=S.notes||[],mine=myClaims();
+  const srcs=[...new Set(N.map(n=>n.src))];
+  const trust=srcs.map(s=>{const js=N.filter(n=>n.src===s).map(judge);return{s,h:js.filter(v=>v===1).length,x:js.filter(v=>v===-1).length,w:js.filter(v=>v===0).length}});
+  /* 비교 보드: 아직 결과가 안 나온 주장 중심 */
+  const open=N.filter(n=>judge(n)===0);
+  const keys=[];open.forEach(n=>{if(!keys.some(k=>sameKey(k,n)))keys.push(n)});
+  const board=keys.map(k=>{const cl=open.filter(n=>sameKey(n,k)),me=mine.find(m=>sameKey(m,k));
+    const vals=[...cl,...(me?[me]:[])];const split=vals.some(v=>!sameVal(v,vals[0]));
+    return`<div class="vote"><b>${split?'<span class="dn">엇갈림</span> · ':''}${noteTxt({...k,v:undefined,g:undefined,txt:k.k==='n'?'…':k.txt}).replace(/<b>.*?<\/b>/,'').replace(/ 「…」/,'')}</b>
+    ${me?`<div>나: ${noteTxt(me)}</div>`:''}${cl.map(n=>`<div>${esc(n.src)}: ${noteTxt(n)}</div>`).join('')}</div>`}).join('');
+  $('#panel').innerHTML=`<div class="card"><h2>정보 노트</h2><p class="hint" style="margin-top:0">다른 사람에게 들은 정보를 기록해 두면, 결과가 나오는 대로 <b>적중/틀림</b>이 자동으로 채점돼요. 누가 믿을 만한지 쌓아가세요.</p>
+  <label class="hint" for="nSrc" style="display:block;margin-top:10px">누구한테 들었나요?</label>
+  <input id="nSrc" list="srcL" maxlength="12" placeholder="이름" style="width:100%;margin-top:4px"><datalist id="srcL">${[...new Set([...srcs,...(S.pn||[]).filter(Boolean)])].map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+  <textarea id="nPaste" placeholder="받은 메시지를 붙여넣으면 자동으로 인식해요" style="width:100%;min-height:70px;margin-top:8px;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"></textarea>
+  <button id="nPasteGo" type="button" style="width:100%;margin-top:6px">붙여넣은 내용 기록</button>
+  <details style="margin-top:10px"><summary>직접 입력</summary>${noteForm()}<button id="nAdd" type="button" style="width:100%;margin-top:8px">기록</button></details>
+  <p class="msg" id="nMsg" role="status"></p></div>
+  <div class="card"><h2>출처별 적중률</h2>${trust.length?`<ol class="log rank">${trust.sort((a,b)=>(b.h-b.x)-(a.h-a.x)).map(t=>`<li><b class="num">${t.h+t.x?Math.round(t.h/(t.h+t.x)*100)+'%':'−'}</b><span>${esc(t.s)}</span><span class="num"><span class="up">적중 ${t.h}</span> · <span class="dn">틀림 ${t.x}</span> · 대기 ${t.w}</span></li>`).join('')}</ol>`:'<p class="mute">아직 기록이 없어요.</p>'}
+  <p class="hint">민감도 정보는 게임이 끝나야 채점돼요.</p></div>
+  <div class="card"><h2>결과 대기 중인 정보 비교</h2>${board||'<p class="mute">비교할 정보가 없어요.</p>'}<p class="hint">같은 대상에 대한 내 정보와 들은 정보를 나란히 보여줘요. 서로 다르면 '엇갈림' 표시.</p></div>
+  <div class="card"><h2>전체 기록</h2><ul class="log">${N.slice().reverse().map(n=>`<li>${mark(judge(n))} · ${esc(n.src)} (${n.at}R에 들음) — ${noteTxt(n)} <button type="button" data-del="${n.id}" style="min-height:32px;font-size:13px;padding:0 8px;margin-left:4px">삭제</button></li>`).join('')||'<li class="mute">없음</li>'}</ul></div>`;
+  fillV();
+  $('#nKind').onchange=e=>{nkind=e.target.value;note();$('#panel details').open=true};
+  if($('#nJ'))$('#nJ').onchange=fillV;
+  const src=()=>$('#nSrc').value.trim();
+  $('#nPasteGo').onclick=()=>{const t=$('#nPaste').value.trim();if(!t){$('#nMsg').textContent='붙여넣은 내용이 없어요.';return}
+    const n=parseClaim(t);addNote(n,src());note();$('#nMsg').textContent=n.k==='x'?'형식을 몰라 메모로 기록했어요.':'인식해서 기록했어요.'};
+  $('#nAdd').onclick=()=>{let n;
+    if(nkind==='m'){const j=+$('#nJ').value;n={k:'m',rr:+$('#nR').value,j,v:wordV(j,$('#nV').value)}}
+    if(nkind==='e')n={k:'e',i:+$('#nI').value,kk:+$('#nK').value,g:$('#nG').value==='1'};
+    if(nkind==='s'){const v=parseInt(String($('#nN').value).replace('−','-'));if(isNaN(v)){$('#nMsg').textContent='숫자를 넣어 주세요.';return}n={k:'s',i:+$('#nI').value,j:+$('#nJ').value,v}}
+    if(nkind==='x'){const t=$('#nT').value.trim();if(!t)return;n={k:'x',txt:t}}
+    addNote(n,src());note();$('#nMsg').textContent='기록했어요.'};
+  $('#panel').onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;S.notes=(S.notes||[]).filter(n=>String(n.id)!==b.dataset.del);save();note()}}
+
+
+let S=null,G=null;
+const cur=()=>G.price[Math.min(S.round,ROUNDS+1)-1];
+const done=()=>S.round>ROUNDS;
+const stockVal=()=>S.sh.reduce((s,q,i)=>s+q*cur()[i],0);
+const save=()=>saveS(true);
+/* ================= 온라인 앱 ================= */
+const FB='https://www.gstatic.com/firebasejs/10.12.2/';
+const RULES_TXT=JSON.stringify({rules:{rooms:{$room:{
+  state:{'.read':'auth != null','.write':'auth != null'},
+  players:{'.read':'auth != null',$uid:{'.write':'auth != null && auth.uid == $uid'}},
+  votes:{'.read':'auth != null','.write':'auth != null'},
+  chat:{'.read':'auth != null',$m:{'.write':'auth != null && !data.exists()'}},
+  dm:{$uid:{'.read':'auth != null && auth.uid == $uid',$m:{'.write':'auth != null && !data.exists()'}}},
+  priv:{$uid:{'.read':'auth != null && auth.uid == $uid','.write':'auth != null && auth.uid == $uid'}}
+}}}},null,2);
+$('#rulesTxt').textContent=RULES_TXT;
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const b64e=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d=s=>decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
+const hashGet=k=>{const m=location.hash.match(new RegExp('[#&]'+k+'=([\\w-]+)'));return m?m[1]:null};
+const show=id=>{['cfgView','lobbyView','waitView','game'].forEach(v=>$('#'+v).hidden=v!==id);$('#ticker').hidden=id!=='game';$('#bar').hidden=id!=='game'};
+function copyText(t,btn,label){const ok=()=>{if(btn){btn.textContent='복사됨';setTimeout(()=>btn.textContent=label,2000)}};try{navigator.clipboard.writeText(t).then(ok,()=>manual(t))}catch(e){manual(t)}}
+
+let CFG=null;
+{const h=hashGet('cfg');if(h){try{CFG=JSON.parse(b64d(h));LS.set('ix-cfg',CFG)}catch(e){}}if(!CFG)CFG=LS.get('ix-cfg')}
+$('#rulesCopy').onclick=()=>copyText(RULES_TXT,$('#rulesCopy'),'규칙 복사');
+$('#cfgSave').onclick=()=>{
+  const t=$('#cfgIn').value,c={};let m;const re=/(\w+)\s*:\s*["']([^"']*)["']/g;while(m=re.exec(t))c[m[1]]=m[2];
+  if($('#dbIn').value.trim())c.databaseURL=$('#dbIn').value.trim();
+  if(!c.apiKey||!c.projectId){$('#cfgMsg').textContent='apiKey와 projectId를 찾지 못했어요. 설정 코드를 통째로 붙여넣어 주세요.';return}
+  if(!c.databaseURL){$('#cfgMsg').textContent='databaseURL이 없어요. Realtime Database 화면 위쪽의 주소를 아래 칸에 넣어 주세요.';return}
+  CFG={apiKey:c.apiKey,authDomain:c.authDomain||c.projectId+'.firebaseapp.com',databaseURL:c.databaseURL,projectId:c.projectId,appId:c.appId||''};
+  LS.set('ix-cfg',CFG);location.reload()};
+$('#resetCfg').onclick=e=>{e.preventDefault();LS.del('ix-cfg');location.hash='';location.reload()};
+
+let fb=null,db=null,uid=null,off=0,room=null,ST=null,PL={},VT={},CH=[],DM=[],unsub=[],tickT=null,lastAdv=0,lastSeen=0,draft='',dmTo='all';
+const now=()=>Date.now()+off;
+const R_=p=>fb.ref(db,`rooms/${room}/${p}`);
+
+async function boot(){
+  if(!CFG){show('cfgView');$('#status').textContent='서버 설정 필요';return}
+  try{
+    const [app,auth,dbm]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-auth.js'),import(FB+'firebase-database.js')]);
+    fb={...dbm,...auth};const a=app.initializeApp(CFG);db=dbm.getDatabase(a);const au=auth.getAuth(a);
+    await auth.signInAnonymously(au);uid=au.currentUser.uid;
+    dbm.onValue(dbm.ref(db,'.info/serverTimeOffset'),s=>{off=s.val()||0});
+  }catch(e){show('cfgView');$('#cfgMsg').textContent='서버 연결 실패: '+(e.code||e.message)+' — 익명 로그인 사용 설정과 databaseURL을 확인하세요.';$('#status').textContent='연결 실패';return}
+  $('#status').textContent='접속됨';
+  const last=LS.get('ix-last')||{};$('#nmIn').value=last.name||'';
+  const hr=hashGet('room');$('#roomIn').value=(hr||last.room||'').toUpperCase();
+  show('lobbyView');
+  if(last.room&&last.name&&(!hr||hr.toUpperCase()===last.room))enter(last.room,last.name,false)}
+
+$('#createBtn').onclick=async()=>{
+  const nm=$('#nmIn').value.trim();if(!nm){$('#lobMsg').textContent='이름을 넣어 주세요.';return}
+  const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<5;i++)c+=A[Math.floor(Math.random()*A.length)];
+  await fb.set(fb.ref(db,`rooms/${c}/state`),{phase:'lobby',host:uid,T:+$('#tIn').value,round:0});
+  enter(c,nm,true)};
+$('#joinBtn').onclick=()=>{const nm=$('#nmIn').value.trim(),c=$('#roomIn').value.trim().toUpperCase();
+  if(!nm||!c){$('#lobMsg').textContent='이름과 방 코드를 넣어 주세요.';return}enter(c,nm,true)};
+
+async function enter(c,nm,fresh){
+  const st=await fb.get(fb.ref(db,`rooms/${c}/state`)).catch(()=>null);
+  if(!st||!st.exists()){$('#lobMsg').textContent='그런 방이 없어요.';LS.del('ix-last');return}
+  const pls=(await fb.get(fb.ref(db,`rooms/${c}/players`))).val()||{};
+  if(Object.entries(pls).some(([u,p])=>u!==uid&&p&&p.name===nm)){$('#lobMsg').textContent='이 방에 같은 이름이 있어요. 다른 이름으로 들어와 주세요.';return}
+  room=c;LS.set('ix-last',{room:c,name:nm});
+  const me=fb.ref(db,`rooms/${c}/players/${uid}`),prev=(await fb.get(me)).val();
+  await fb.update(me,{name:nm,online:true,...(prev&&prev.joinedAt?{}:{joinedAt:fb.serverTimestamp()})});
+  fb.onDisconnect(fb.ref(db,`rooms/${c}/players/${uid}/online`)).set(false);
+  unsub.forEach(u=>u());unsub=[
+    fb.onValue(R_('state'),s=>{ST=s.val();onState()}),
+    fb.onValue(R_('players'),s=>{PL=s.val()||{};paint()}),
+    fb.onValue(R_('votes'),s=>{VT=s.val()||{};checkVotes();paint()}),
+    fb.onValue(fb.query(R_('chat'),fb.limitToLast(150)),s=>{CH=Object.values(s.val()||{});paint(true)}),
+    fb.onValue(fb.query(R_('dm/'+uid),fb.limitToLast(150)),s=>{DM=Object.values(s.val()||{});paint(true)})];
+  clearInterval(tickT);tickT=setInterval(tick,1000)}
+
+const seated=()=>Object.keys(ST&&ST.seats||{});
+const voters=()=>ST&&ST.phase!=='lobby'?seated():Object.keys(PL);
+const nameOf=u=>(PL[u]&&PL[u].name)||'?';
+const isHost=()=>ST&&ST.host===uid;
+
+async function onState(){
+  if(!ST)return;
+  if(ST.phase==='lobby'){show('waitView');paintWait();return}
+  if(!S||S.code!==room){
+    const seat=ST.seats&&ST.seats[uid];
+    if(seat===undefined){show('waitView');$('#wInfo').textContent='게임이 이미 시작돼서 관전만 가능해요. 채팅은 할 수 있어요.';paintWait();return}
+    const key=`ix-${room}-${uid}`;let saved=LS.get(key);
+    if(!saved){const pv=await fb.get(R_('priv/'+uid)).catch(()=>null);saved=pv&&pv.val()}
+    S=saved||{code:room,day:ST.day||'',name:(LS.get('ix-last')||{}).name||nameOf(uid),round:1,cash:START,sh:[0,0,0,0,0],cost:[0,0,0,0,0],tot:[START],ach:[],cs:0,fl:{},hd:[0,0,0,0,0],buys:[],notes:[],boards:{},pn:[]};
+    S.notes=S.notes||[];S.buys=S.buys||[];G=makeGame(GK());$('#wChat').innerHTML='';show('game')}
+  syncRounds();render()}
+
+function syncRounds(){
+  const target=Math.min(ST.round,ROUNDS+1);let last=0,got=[];
+  while(S.round<target){last=S.round;got=got.concat(closeRound(S.round))}
+  if(last){saveS(true);reveal(last,got)}}
+function saveS(pub){LS.set(`ix-${room}-${uid}`,S);if(!pub)return;
+  const tt={};S.tot.forEach((v,r)=>{if(r&&v!=null)tt[r]=Math.round(v)});
+  fb.update(R_('players/'+uid),{total:Math.round(liveTotal()),totals:tt,ach:S.ach.length});
+  fb.set(R_('priv/'+uid),S).catch(()=>{})}
+const liveTotal=()=>S.cash+stockVal();
+const remain=()=>ST.paused?ST.remain:ST.endsAt-now();
+const canTrade=()=>ST&&ST.phase==='run'&&!ST.paused&&S.round===ST.round&&S.round<=ROUNDS;
+
+function tick(){
+  if(!ST||ST.phase!=='run'){drawClock();return}
+  if(!ST.paused&&now()>=ST.endsAt&&Date.now()-lastAdv>2500){lastAdv=Date.now();
+    fb.runTransaction(R_('state'),s=>{if(!s||s.phase!=='run'||s.paused||now()<s.endsAt)return;
+      if(s.round>=ROUNDS){s.round=ROUNDS+1;s.phase='end'}else{s.round++;s.endsAt=Math.max(s.endsAt,now()-3000)+s.T*60000}return s})}
+  drawClock();checkVotes()}
+function drawClock(){
+  const c=$('#clock');if(!ST||!S){c.textContent='';return}
+  if(ST.phase==='end'){c.innerHTML='<span>장 마감</span><span class="num">끝</span>';return}
+  c.innerHTML=ST.paused?`<span>${ST.round}R · 일시정지</span><span class="num">${mmss(ST.remain)}</span>`:`<span>${ST.round}R 거래 마감까지</span><span class="num">${mmss(remain())}</span>`}
+
+/* ---------- 진행자 권한 ---------- */
+const act={
+  pause:()=>fb.runTransaction(R_('state'),s=>{if(!s||s.phase!=='run'||s.paused)return;s.paused=true;s.remain=Math.max(0,s.endsAt-now());return s}),
+  resume:()=>fb.runTransaction(R_('state'),s=>{if(!s||!s.paused)return;s.paused=false;s.endsAt=now()+s.remain;return s}),
+  extend:()=>fb.runTransaction(R_('state'),s=>{if(!s||s.phase!=='run')return;if(s.paused)s.remain+=60000;else s.endsAt+=60000;return s}),
+  host:t=>fb.update(R_('state'),{host:t})};
+async function startGame(){
+  const ids=Object.keys(PL).filter(u=>PL[u].online!==false).sort((a,b)=>(PL[a].joinedAt||0)-(PL[b].joinedAt||0));
+  if(ids.length<2){$('#wInfo').textContent='2명 이상 모여야 시작할 수 있어요.';return}
+  const seats={};ids.forEach((u,i)=>seats[u]=i);
+  const st=(await fb.get(R_('state'))).val();
+  const dd=new Date(now());await fb.update(R_('state'),{phase:'run',N:ids.length,seats,day:dd.getFullYear()*10000+(dd.getMonth()+1)*100+dd.getDate()+'-'+Math.floor(Math.random()*1e6),round:1,paused:false,endsAt:now()+st.T*60000})}
+
+/* ---------- 투표 ---------- */
+const VLABEL={pause:'일시정지',resume:'재개',host:'진행자 교체'};
+const activeVotes=()=>Object.entries(VT).filter(([id,v])=>!v.done&&v.at&&now()-v.at<90000);
+function newVote(type,target){
+  if(activeVotes().some(([,v])=>v.type===type&&v.target==(target||null)))return;
+  fb.push(R_('votes'),{type,target:target||null,by:uid,at:fb.serverTimestamp(),yes:{[uid]:true}})}
+const castVote=(id,y)=>fb.update(R_('votes/'+id),{[`yes/${uid}`]:y?true:null,[`no/${uid}`]:y?null:true});
+function checkVotes(){
+  if(!ST)return;const n=voters().length;
+  activeVotes().forEach(([id,v])=>{const y=Object.keys(v.yes||{}).filter(u=>voters().includes(u)).length;
+    if(y*2>n){fb.runTransaction(R_('votes/'+id+'/done'),d=>d?undefined:true).then(r=>{if(r.committed)act[v.type](v.target)})}})}
+function votesHtml(){
+  const av=activeVotes();
+  return av.map(([id,v])=>{const y=Object.keys(v.yes||{}).length,no=Object.keys(v.no||{}).length,n=voters().length,mine=v.yes&&v.yes[uid]?'찬성':v.no&&v.no[uid]?'반대':'';
+    return`<div class="vote"><b>${VLABEL[v.type]}${v.type==='host'?` → ${esc(nameOf(v.target))}`:''}</b> <span class="mute">${esc(nameOf(v.by))} 제안 · 찬성 ${y} / 반대 ${no} · 과반 ${Math.floor(n/2)+1}명 필요 · ${mmss(90000-(now()-v.at))} 남음</span>
+    <div class="row" style="margin-top:8px"><button type="button" data-vote="${id}" data-y="1">찬성${mine==='찬성'?' ✓':''}</button><button type="button" data-vote="${id}" data-y="0">반대${mine==='반대'?' ✓':''}</button></div></div>`}).join('')}
+
+/* ---------- 화면 ---------- */
+function paint(chatOnly){
+  if(!ST)return;
+  if(ST.phase==='lobby'||!S){paintWait();return}
+  const n=activeVotes().filter(([,v])=>!(v.yes&&v.yes[uid])&&!(v.no&&v.no[uid])).length;
+  $('#voteAlert').innerHTML=n?`<div class="alert">진행 중인 투표 ${n}건 — '진행' 탭에서 참여하세요</div>`:'';
+  if(chatOnly&&tab!=='chat'){render(true);return}
+  if(tab==='rank'||tab==='ctrl'||tab==='chat')render();else render(true)}
+function paintWait(){
+  $('#wCode').textContent=room||'';
+  const ids=Object.keys(PL).sort((a,b)=>(PL[a].joinedAt||0)-(PL[b].joinedAt||0));
+  $('#wList').innerHTML=ids.map(u=>`<li><span><i class="dot${PL[u].online!==false?' on':''}"></i>${esc(PL[u].name)}${u===uid?' (나)':''}</span><span class="mute">${ST&&ST.host===u?'진행자':''}</span></li>`).join('');
+  if(ST&&ST.phase==='lobby'){$('#startBtn').hidden=!isHost();$('#wInfo').textContent=isHost()?`${ids.length}명 입장 · 라운드 ${ST.T}분 × ${ROUNDS}라운드`:'진행자가 시작하기를 기다리는 중…'}
+  const bx=$('#wChat #msgs');if(bx){bx.innerHTML=msgsHtml();bx.scrollTop=bx.scrollHeight}else{$('#wChat').innerHTML=chatHtml();bindChat($('#wChat'))}}
+$('#startBtn').onclick=startGame;
+$('#invCopy').onclick=()=>copyText(location.origin+location.pathname+'#cfg='+b64e(JSON.stringify(CFG))+'&room='+room,$('#invCopy'),'초대 링크 복사');
+
+let tab='market';
+function render(headOnly){
+  const p=cur(),last=G.chg[Math.min(S.round,ROUNDS+1)-1];
+  $('#status').textContent=`${S.name} · ${ST.phase==='end'?'장 마감':S.round+' / '+ROUNDS+'R'} · 진행자 ${nameOf(ST.host)}`;
+  const tk=G.co.map((c,i)=>`<span>${esc(c.n)} <b class="num">${p[i].toLocaleString('ko-KR')}</b> ${pctTxt(last[i])}</span>`).join('');
+  if($('#ticker').dataset.k!==tk){$('#ticker').innerHTML=`<div>${tk}${tk}</div>`;$('#ticker').dataset.k=tk}
+  $('#sCash').textContent=won(S.cash);$('#sStock').textContent=won(stockVal());$('#sTotal').textContent=won(liveTotal());
+  const unread=CH.concat(DM).filter(m=>m.ts>lastSeen&&m.from!==uid).length;
+  const T=[['market','시세·매매'],['info','비밀 정보'],['note','정보 노트'],['chat','채팅'+(unread&&tab!=='chat'?`<span class="badge">${unread}</span>`:'')],['rank','순위'],['ctrl','진행'],['hist','시장 기록'],['howto','방법']];
+  $('#tabs').innerHTML=T.map(([k,l])=>`<button role="tab" data-t="${k}" aria-selected="${k===tab}">${l}</button>`).join('');
+  drawClock();if(headOnly)return;
+  ({market,info,note,chat,rank,ctrl,hist,howto})[tab]()}
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;render()}};
+
+function spark(i){
+  const n=Math.min(S.round,ROUNDS+1),pts=G.price.slice(0,n).map(r=>r[i]);
+  if(pts.length<2)return'<svg aria-hidden="true"></svg>';
+  const mx=Math.max(...pts),mn=Math.min(...pts),rg=mx-mn||1;
+  const d=pts.map((v,k)=>`${(k/(pts.length-1)*100).toFixed(1)},${(28-(v-mn)/rg*24).toFixed(1)}`).join(' ');
+  return`<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${d}" fill="none" stroke="${pts.at(-1)>=pts[0]?'var(--up)':'var(--dn)'}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`}
+const earnLine=o=>o.er.map((r,k)=>r<S.round?`${r}R ${earnLabel(o,k)} <b class="${o.eg[k]?'up':'dn'}">${earnRes(o,k)}</b>`:`<b>${r}R</b> ${earnLabel(o,k)} 예정`).join(' · ');
+
+function market(){
+  if(done()){endView();return}
+  const p=cur(),last=G.chg[S.round-1];
+  $('#panel').innerHTML=`<div class="card" style="padding-top:4px;padding-bottom:4px">${G.co.map((c,i)=>`
+    <div class="co"><div><h3>${esc(c.n)}<span class="tag">${c.sec}</span></h3><p class="desc">${c.d}</p><p class="desc">공시: ${earnLine(c)}</p><div class="own">보유 <b class="num">${S.sh[i]}주</b>${S.sh[i]?` · 평단 <span class="num">${Math.round(S.cost[i]/S.sh[i]).toLocaleString('ko-KR')}</span>`:''} · 평가 <span class="num">${won(S.sh[i]*p[i])}</span></div></div>
+    <div class="px num">${p[i].toLocaleString('ko-KR')}<div style="font-size:14px;font-weight:600">${pctTxt(last[i])}</div></div>
+    ${spark(i)}
+    <div class="trade"><button data-a="m" data-i="${i}" aria-label="수량 줄이기">−</button><input id="q${i}" inputmode="numeric" value="1" aria-label="${esc(c.n)} 수량"><button data-a="p" data-i="${i}" aria-label="수량 늘리기">+</button><button class="buy" data-a="buy" data-i="${i}">매수</button><button class="sell" data-a="sell" data-i="${i}">매도</button></div>
+    </div>`).join('')}</div><p class="msg" id="tMsg" role="status"></p><p class="hint">이번 라운드 가격으로 바로 체결돼요.</p>`;
+  $('#panel').onclick=e=>{
+    const b=e.target.closest('button[data-a]');if(!b)return;
+    const i=+b.dataset.i,inp=$('#q'+i);let q=Math.max(1,parseInt(inp.value)||1);
+    if(b.dataset.a==='m'){inp.value=Math.max(1,q-1);return}
+    if(b.dataset.a==='p'){inp.value=q+1;return}
+    const pr=cur()[i],m=$('#tMsg');
+    if(!canTrade()){m.textContent=ST.paused?'일시정지 중이에요.':'지금은 거래할 수 없어요.';return}
+    if(b.dataset.a==='buy'){if(q*pr>S.cash){m.textContent=`현금이 부족해요. 최대 ${Math.floor(S.cash/pr)}주까지 살 수 있어요.`;return}
+      S.cash-=q*pr;S.sh[i]+=q;S.cost[i]+=q*pr;if(G.chg[S.round-1][i]<=-10)S.fl.contra=i}
+    else{if(q>S.sh[i]){m.textContent=`보유 수량(${S.sh[i]}주)보다 많이 팔 수 없어요.`;return}
+      const avg=S.cost[i]/S.sh[i];if(pr<avg)S.fl.cut=true;S.cost[i]-=avg*q;S.cash+=q*pr;S.sh[i]-=q;if(!S.sh[i])S.cost[i]=0}
+    saveS(true);market();render(true);
+    $('#tMsg').textContent=`${G.co[i].n} ${q}주 ${b.dataset.a==='buy'?'매수':'매도'} 완료 (${won(q*pr)})`}}
+
+let buyArm=false;
+function buyLabel(){const left=BUYMAX-(S.buys||[]).length;if(left<=0)return'구매 횟수를 다 썼어요';if(done()||S.round>=ROUNDS)return'마지막 라운드라 살 수 없어요';
+  return buyArm?`한 번 더 누르면 ${won(BUY)} 결제 (${S.round+1}R 세트)`:`구매하기 (남은 ${left}회)`}
+function info(){
+  const sc=schedule(),cr=Math.min(S.round,ROUNDS);
+  const docs=sc.filter(o=>o.at<=cr).map(o=>itemHtml(o.x,o.at>1?o.at+'R 지급 · ':'')).join('');
+  const nx=sc.filter(o=>o.at>cr).map(o=>o.at);
+  const nowR=!done()?S.round:0;
+  const now_=nowR?`<div class="doc" style="background:light-dark(#fde8ec,#3a1820)"><small>이번 ${nowR}라운드 사전 제보 · ${tipLine(nowR,tipJ(nowR))[0]}</small>${tipLine(nowR,tipJ(nowR))[1]}${cpb({t:'tip',r:nowR,j:tipJ(nowR)})}</div>`:'';
+  const past=Array.from({length:Math.min(S.round,ROUNDS+1)-1},(_,k)=>`<li>${tipLine(k+1,tipJ(k+1))[1]}</li>`).reverse().join('');
+  $('#panel').innerHTML=`<div class="card"><h2>비밀 정보</h2><p class="hint" style="margin-top:0">'공유'를 누르면 내용이 채팅 입력창에 들어가요. 고쳐 보내도, 전체에 뿌려도, 귓속말로 줘도, 숨겨도 당신 마음.</p>${now_}${docs}
+  ${nx.length?`<p class="mute">다음 비밀 정보: ${nx.map(r=>r+'R').join(', ')} 시작 때 지급</p>`:''}
+  ${(S.buys||[]).map(b=>`<div class="ach"><b>구매한 독점 정보 · ${b.r}R 지표 세트</b>${[0,1,2,3].map(j=>itemHtml({t:'tip',r:b.r,j},'')).join('')}</div>`).join('')}
+  <div class="doc" style="border-style:solid"><small>독점 정보 구매 · 게임당 ${BUYMAX}회</small><b>다음 라운드 지표 세트 — ${won(BUY)}</b>다음 라운드의 기준금리·환율·유가·헤드라인 4개를 전부 미리 봐요. 구매자에게만 지급되고, 산 사실은 다른 사람에게 표시되지 않아요.
+  <button type="button" id="buyInfo" style="display:block;margin-top:8px;width:100%">${buyLabel()}</button><p class="msg" id="buyMsg" role="status"></p></div>
+  <h3 style="margin:18px 0 0;font-size:16px">히든 업적 ${S.ach.length} / ${MS.length}</h3><p class="hint" style="margin-top:2px">조건은 비밀. 라운드 마감 때 조건을 채우면 정보 보상이 지급돼요.</p>
+  ${S.ach.map(a=>achHtml(a)).join('')}${MS.length>S.ach.length?`<p class="mute">??? × ${MS.length-S.ach.length}</p>`:''}
+  ${past?`<h3 style="margin:16px 0 0;font-size:16px">지난 제보</h3><ul class="log">${past}</ul>`:''}</div>`;
+  $('#panel').onclick=e=>{const b=e.target.closest('[data-copy]');if(!b)return;const x=parseKey(b.dataset.copy);if(!x)return;draft=itemText(x);tab='chat';render()};
+  $('#buyInfo').onclick=()=>{const m=$('#buyMsg'),left=BUYMAX-(S.buys||[]).length,nr=S.round+1;
+    if(left<=0||done()||S.round>=ROUNDS)return;
+    if(!canTrade()){m.textContent='지금은 살 수 없어요.';return}
+    if((S.buys||[]).some(b=>b.r===nr)){m.textContent='이미 이 라운드 세트를 샀어요.';return}
+    if(S.cash<BUY){m.textContent=`현금이 부족해요. 주식을 팔아 ${won(BUY)}을 마련하세요.`;buyArm=false;return}
+    if(!buyArm){buyArm=true;$('#buyInfo').textContent=buyLabel();return}
+    buyArm=false;S.cash-=BUY;(S.buys=S.buys||[]).push({r:nr,at:S.round});saveS(true);render()}}
+
+/* ---------- 채팅 ---------- */
+function verifyTag(t){const m=String(t).match(/#([RET][0-9a-c]{2})-([0-9A-Z]{4})/);if(!m)return'';return parseKey(m[1])&&sigOf(m[1])===m[2]?'<span class="vf">검증됨</span>':'<span class="vf" style="background:var(--up)">위조</span>'}
+function msgsHtml(){
+  const all=CH.map(m=>({...m,dm:false})).concat(DM.map(m=>({...m,dm:true}))).sort((a,b)=>(a.ts||0)-(b.ts||0)).slice(-150);
+  return all.map(m=>{const me=m.from===uid;
+    const who=m.dm?(me?`귓속말 → ${esc(nameOf(m.to))}`:`${esc(nameOf(m.from))}의 귓속말`):(me?'나':esc(nameOf(m.from)));
+    return`<div class="m${me?' me':''}${m.dm?' dm':''}"><small>${who}</small>${esc(m.text)}</div>`}).join('')||'<p class="mute">아직 대화가 없어요.</p>'}
+function chatHtml(){const others=Object.keys(PL).filter(u=>u!==uid);
+  return`<h2>채팅</h2><div class="msgs" id="msgs">${msgsHtml()}</div>
+  <div class="row"><select id="cTo" aria-label="받는 사람" style="flex:0 0 auto;max-width:40%"><option value="all">전체</option>${others.map(u=>`<option value="${u}"${dmTo===u?' selected':''}>귓속말: ${esc(nameOf(u))}</option>`).join('')}</select></div>
+  <div class="row" style="margin-top:8px"><textarea id="cIn" maxlength="300" placeholder="메시지" style="min-height:48px"></textarea><button id="cGo" type="button" style="flex:0 0 auto">전송</button></div>`}
+function bindChat(root){
+  const inp=root.querySelector('#cIn');if(!inp)return;inp.value=draft;
+  inp.oninput=()=>draft=inp.value;root.querySelector('#cTo').onchange=e=>dmTo=e.target.value;
+  const box=root.querySelector('#msgs');box.scrollTop=box.scrollHeight;
+  root.querySelector('#cGo').onclick=()=>{const t=inp.value.trim().slice(0,300);if(!t)return;const to=root.querySelector('#cTo').value;
+    const msg={from:uid,text:t,ts:fb.serverTimestamp()};
+    if(to==='all')fb.push(R_('chat'),msg);else{fb.push(R_('dm/'+to),{...msg,to});fb.push(R_('dm/'+uid),{...msg,to})}
+    draft='';inp.value=''}}
+function chat(){lastSeen=now();const bx=$('#panel #msgs');if(bx){bx.innerHTML=msgsHtml();bx.scrollTop=bx.scrollHeight;render(true);return}$('#panel').innerHTML=`<div class="card">${chatHtml()}</div>`;$('#panel').onclick=null;bindChat($('#panel'));render(true)}
+
+/* ---------- 순위 ---------- */
+function rank(){
+  const ids=seated();const lr=Math.min(ST.round,ROUNDS+1)-1;
+  const live=ids.map(u=>({u,v:PL[u]&&PL[u].total||START})).sort((a,b)=>b.v-a.v);
+  const at=r=>ids.map(u=>({u,v:PL[u]&&PL[u].totals&&PL[u].totals[r]})).filter(x=>x.v).sort((a,b)=>b.v-a.v).map(x=>x.u);
+  const rl=lr?at(lr):[],pl=lr>1?at(lr-1):[];
+  const li=(u,i,v,mv)=>`<li><b class="num">${i+1}위</b><span><i class="dot${PL[u]&&PL[u].online!==false?' on':''}"></i>${esc(nameOf(u))}${u===uid?' (나)':''} ${mv||''}</span><span class="num">${won(v)}</span></li>`;
+  $('#panel').innerHTML=`<div class="card"><h2>실시간 순위</h2><ol class="log rank">${live.map((x,i)=>li(x.u,i,x.v)).join('')}</ol><p class="hint">매매할 때마다 갱신되는 지금 시세 기준 총자산.</p></div>
+  ${lr?`<div class="card"><h2>${lr}라운드 종료 순위</h2><ol class="log rank">${rl.map((u,i)=>{const pi=pl.indexOf(u),mv=pi<0?'':pi>i?`<span class="up">▲${pi-i}</span>`:pi<i?`<span class="dn">▼${i-pi}</span>`:'<span class="mute">−</span>';return li(u,i,PL[u].totals[lr],mv)}).join('')}</ol></div>`:''}`;
+  $('#panel').onclick=null}
+
+/* ---------- 진행 ---------- */
+function ctrl(){
+  const others=seated().filter(u=>u!==ST.host);
+  $('#panel').innerHTML=`<div class="card"><h2>진행</h2><p style="margin:0">진행자: <b>${esc(nameOf(ST.host))}</b>${isHost()?' (나)':''} · ${ST.phase==='end'?'게임 종료':ST.paused?'일시정지 중':`${ST.round}R 진행 중`}</p>
+  ${isHost()&&ST.phase==='run'?`<div class="row" style="margin-top:12px"><button type="button" data-h="${ST.paused?'resume':'pause'}">${ST.paused?'재개':'일시정지'}</button><button type="button" data-h="extend">+1분 연장</button></div>`:''}
+  <h3 style="font-size:16px;margin:18px 0 4px">투표</h3><p class="hint" style="margin-top:0">참가자 과반이 찬성하면 바로 실행돼요. 투표는 90초 동안 열려 있어요.</p>
+  ${votesHtml()||'<p class="mute">진행 중인 투표가 없어요.</p>'}
+  ${ST.phase==='run'?`<div class="row" style="margin-top:10px"><button type="button" data-nv="${ST.paused?'resume':'pause'}">${ST.paused?'재개':'일시정지'} 투표 열기</button></div>`:''}
+  <div class="row" style="margin-top:8px"><select id="hT" aria-label="새 진행자">${others.map(u=>`<option value="${u}">${esc(nameOf(u))}</option>`).join('')}</select><button type="button" data-nv="host" style="flex:0 0 auto">진행자 교체 투표</button></div></div>`;
+  $('#panel').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.h&&isHost())act[b.dataset.h]();
+    if(b.dataset.nv){if(b.dataset.nv==='host'){const t=$('#hT')&&$('#hT').value;if(t)newVote('host',t)}else newVote(b.dataset.nv)}
+    if(b.dataset.vote)castVote(b.dataset.vote,b.dataset.y==='1')}}
+
+function hist(){
+  const n=Math.min(S.round,ROUNDS+1)-1;
+  if(!n){$('#panel').innerHTML=`<div class="card"><h2>시장 기록</h2><p class="mute">라운드가 끝날 때마다 금리·환율·유가·헤드라인과 종목별 등락이 쌓여요. 이 표로 각 종목이 무엇에 반응하는지 추리하세요.</p></div>`;return}
+  const rows=Array.from({length:n},(_,k)=>{const r=k+1,e=G.ev[r];return`<tr><td>${r}R</td>${e.m.map((v,j)=>`<td>${mWord(j,v)}</td>`).join('')}<td style="text-align:left">${esc(e.news[2])}</td>${G.co.map((c,i)=>`<td class="num">${pctTxt(G.chg[r][i])}${c.er.includes(r)?' ★':''}</td>`).join('')}<td class="num">${won(S.tot[r]??0)}</td></tr>`}).join('');
+  $('#panel').innerHTML=`<div class="card"><h2>시장 기록</h2><div class="scroll"><table><thead><tr><th>라운드</th><th>금리</th><th>환율</th><th>유가</th><th style="text-align:left">헤드라인</th>${G.co.map(c=>`<th>${esc(c.n)}</th>`).join('')}<th>내 총자산</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <p class="hint">★ 실적·임상 결과가 발표된 라운드. 등락에는 ±3% 안팎의 수급 잡음이 섞여 있어요.</p></div>`;$('#panel').onclick=null}
+
+function howto(){
+  $('#panel').innerHTML=`<div class="card"><h2>게임 방법</h2>
+  <p><b>목표:</b> ${ROUNDS}라운드 뒤 총자산이 가장 많은 사람이 승리. 시작 자금 ${won(START)}.</p>
+  <ul><li><b>거시지표</b> — 매 라운드 기준금리·환율·유가가 발표돼요. 업종마다 반응이 다르고 크기는 숨겨져 있어요.</li>
+  <li><b>헤드라인</b> — 라운드마다 뉴스 한 건이 관련 업종을 움직여요.</li>
+  <li><b>공시</b> — 종목마다 실적(바이오는 임상) 발표가 두 번. 일정은 공개, 결과는 내부자만 알아요.</li>
+  <li><b>비밀 정보</b> — 리서치 노트·내부자 정보가 1·4·7·10라운드에 한 장씩, 매 라운드 지표 하나가 사전 제보로 와요. 이름에 따라 랜덤이라 남과 겹칠 수도 있어요. 25만원으로 다음 라운드 지표 세트를 살 수도 있어요(게임당 2회).</li>
+  <li><b>채팅</b> — 전체·귓속말. 정보 카드의 '공유'로 내용을 바로 보낼 수 있지만, 고쳐서 보낼 수도 있으니 진짜라는 보장은 없어요.</li>
+  <li><b>정보 노트</b> — 들은 정보를 붙여넣으면 기록되고, 결과가 나오면 적중/틀림이 자동 채점돼요.</li>
+  <li><b>진행</b> — 진행자는 일시정지·재개·1분 연장을 할 수 있어요. 누구나 일시정지·재개·진행자 교체 투표를 열 수 있고, 과반 찬성이면 실행돼요.</li>
+  <li><b>히든 업적</b> — 조건은 비밀, 보상은 정보. 정보를 주고받는 행동 자체에는 어떤 보상이나 불이익도 없어요.</li></ul>
+  <button id="leave" type="button" style="margin-top:12px">방 나가기</button></div>`;
+  $('#leave').onclick=()=>{LS.del('ix-last');location.hash=location.hash.replace(/&?room=[\w-]+/,'');location.reload()};$('#panel').onclick=null}
+
+function endView(){
+  const tot=liveTotal();
+  $('#panel').innerHTML=`<div class="card" style="text-align:center"><h2>장 마감</h2><p class="mute" style="margin:0">${esc(S.name)}의 최종 총자산</p>
+  <div class="big num ${tot>=START?'up':'dn'}">${won(tot)}</div><p class="mute">시작 대비 ${pctTxt(Math.round((tot-START)/START*1000)/10)} · 히든 업적 ${S.ach.length}/${MS.length}</p>
+  <p>최종 순위는 '순위' 탭에서 확인하세요.</p><button id="reveal" type="button">종목 구조와 히든 업적 전부 공개</button><div id="allRules" style="text-align:left"></div></div>`;
+  $('#panel').onclick=null;
+  $('#reveal').onclick=()=>{$('#allRules').innerHTML=G.co.map(o=>`<div class="doc"><b>${esc(o.n)} <span class="tag">${o.sec}</span></b>${o.coef.map((v,j)=>`${F[j]} ${UPW[j]} 시 ${sg(v)}`).join('<br>')}<br>${o.er.map((r,k)=>`${r}R ${earnLabel(o,k)}: ${earnRes(o,k)} (${sg(o.eg[k]?o.ev:-o.ev)})`).join('<br>')}</div>`).join('')
+    +`<h3 style="font-size:16px">히든 업적 목록</h3><ul class="log">${MS.map(m=>`<li><b>${m.n}</b> — ${m.d}${S.ach.some(a=>a.id===m.id)?' <span class="up">달성</span>':''}</li>`).join('')}</ul>`}}
+
+const modal=$('#modal'),mBody=$('#mBody');
+function reveal(r,got){
+  const e=G.ev[r],ann=G.co.flatMap(o=>o.er.map((er,k)=>er===r?`<p style="margin:0 0 8px"><b>[공시]</b> ${esc(o.n)} ${earnLabel(o,k)}: <b class="${o.eg[k]?'up':'dn'}">${earnRes(o,k)}</b></p>`:'')).join('');
+  const tot=S.tot[r],pv=S.tot[r-1]??START;
+  mBody.innerHTML=`<h2>${r}라운드 결과</h2><div class="chips">${e.m.map((v,j)=>`<span>${F[j].replace('원/달러 ','')} ${mWord(j,v)}</span>`).join('')}</div>
+  <div class="news">「${esc(e.news[2])}」</div>${ann}
+  <table><tbody>${G.co.map((c,i)=>`<tr><td>${esc(c.n)}</td><td class="num mute">${G.price[r-1][i].toLocaleString('ko-KR')} →</td><td class="num"><b>${G.price[r][i].toLocaleString('ko-KR')}</b></td><td class="num">${pctTxt(G.chg[r][i])}</td></tr>`).join('')}</tbody></table>
+  <div style="text-align:center;margin-top:14px"><span class="mute">내 총자산</span><div class="big num">${won(tot)}</div><span>${pctTxt(Math.round((tot-pv)/pv*1000)/10)} <span class="mute">이번 라운드</span></span></div>
+  ${(got||[]).map(a=>achHtml(a,true)).join('')}
+  ${schedule().filter(o=>o.at===r+1&&r<ROUNDS).map(o=>`<div class="ach"><b>새 비밀 정보 도착</b>${itemHtml(o.x,'',true)}</div>`).join('')}
+  <button id="mClose" type="button" class="go">${r>=ROUNDS?'최종 결과 보기':'다음 라운드 거래하기'}</button>`;
+  modal.hidden=false;$('#mClose').onclick=()=>{modal.hidden=true;tab=r>=ROUNDS?'rank':'market';render()}}
+
+boot();
+
+</script>
+</body></html>
