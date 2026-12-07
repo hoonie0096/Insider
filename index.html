@@ -80,6 +80,7 @@ h3{font-size:16px;margin:16px 0 4px}
     <p class="msg" id="wMsg" role="status"></p>
   </div>
   <div class="card" id="cfgBox"></div>
+  <details class="card" id="rulesWrap" open><summary style="font-weight:700;cursor:pointer">기본 룰 보기 / 접기</summary><div id="rulesBox"></div></details>
   <div class="card" id="wChat"></div>
 </main>
 
@@ -94,17 +95,20 @@ h3{font-size:16px;margin:16px 0 4px}
 .alert{background:var(--acc);color:#241300;border-radius:12px;padding:10px 14px;font-weight:700;margin:8px 0;font-size:15px}
 </style>
 <section class="wrap" id="game" hidden>
-  <div class="sum"><div><small>현금</small><b class="num" id="sCash"></b></div><div><small>주식 평가</small><b class="num" id="sStock"></b></div><div><small>총자산</small><b class="num" id="sTotal"></b></div><div><small>순위</small><b class="num" id="sRank"></b></div></div>
+  <div id="dock"><div class="sum"><div><small>현금</small><b class="num" id="sCash"></b></div><div><small>주식 평가</small><b class="num" id="sStock"></b></div><div><small>총자산</small><b class="num" id="sTotal"></b></div><div><small>순위</small><b class="num" id="sRank"></b></div></div><div id="holdRow"></div></div>
   <div id="alerts"></div>
   <div class="cols"><div class="mainc"><nav class="tabs" role="tablist" id="tabs"></nav>
   <div id="panel"></div></div><aside id="side" hidden></aside></div>
 </section>
 
 <style>
-.kbar{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0}.klab{font-size:13px;font-weight:700;color:var(--mute);margin-bottom:6px}
-.kchip{display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border-radius:999px;background:light-dark(#f1ecf4,#231c29);font-size:14px}.kchip small{color:var(--mute);font-size:12px}.kchip.bel2{border:1px dashed var(--acc);background:transparent}
-.pred{grid-column:1/-1;display:flex;gap:6px;align-items:center;font-size:13px;margin-top:4px}.pred button{min-height:32px;font-size:13px;padding:0 10px;border-radius:16px}.pred button.on{background:var(--ink);color:var(--bg)}.pred button.on.up{background:var(--up);color:#fff;border-color:var(--up)}.pred button.on.dn{background:var(--dn);color:#fff;border-color:var(--dn)}
-.rev{border-top:1px solid var(--line);padding:8px 0}.rev summary{cursor:pointer;font-size:14px}.revl{font-size:14px;margin:4px 0 0 8px}
+#dock{position:sticky;top:0;z-index:6;background:var(--bg);padding:6px 0 4px;margin:8px 0 0;border-bottom:1px solid var(--line)}
+#dock .sum{margin:0;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr))!important}#dock .sum div{padding:5px 8px;border-radius:10px}#dock .sum small{font-size:11px}#dock .sum b{font-size:clamp(13px,3.6vw,17px)}
+#holdRow{display:flex;gap:6px;overflow-x:auto;margin-top:6px;padding-bottom:2px;font-size:13px;white-space:nowrap}#holdRow span{flex:0 0 auto;padding:3px 9px;border-radius:999px;background:light-dark(#f1ecf4,#231c29)}#holdRow .sh{border:1px dashed var(--dn);background:transparent}
+.jump{top:var(--dockH,0px)!important}#wChat .msgs{min-height:0;max-height:40vh!important}
+.cf{display:flex;gap:6px;margin:0 0 8px;overflow-x:auto}.cf button{flex:0 0 auto;min-height:34px;font-size:14px;padding:0 12px;border-radius:17px}.cf button[aria-pressed="true"]{background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink)!important}
+.msgs{max-height:64vh!important;min-height:40vh}#side .msgs{max-height:58vh!important;min-height:30vh}
+.m.info{border-left:4px solid var(--acc);background:light-dark(#fff6dc,#2e2614)}.m.info .ci{font-weight:700}.m.me.info{background:var(--band);color:#fff}
 .jump{position:sticky;top:0;z-index:3;display:flex;gap:6px;padding:8px 0;background:var(--bg);overflow-x:auto}.jump button{flex:0 0 auto;min-height:36px;font-size:14px;padding:0 12px;border-radius:18px}
 #side .card{margin-top:0}
 @media(min-width:1100px){#game{max-width:1380px}.cols{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:20px;align-items:start}
@@ -222,7 +226,7 @@ function makeMarket(cfg){
   let np=shuf(NEWS.filter(n=>n[0]==='*'||keys.includes(n[0])));while(np.length<cfg.R)np=np.concat(shuf(np));
   const ev=[null];
   for(let r=1;r<=cfg.R;r++){const a=R(),b=R(),c=R();ev.push({m:[a<.25?1:a<.75?0:-1,b<.5?1:-1,c<.3?1:c<.7?0:-1],news:np[r-1],noise:co.map(()=>Math.round(R()*6-3)),flash:R()<.35})}
-  const mk={cfg,co,init,ev,lagI,condI,supA,supB};
+  const mk={cfg,co,init,ev,lagI,condI,supA,supB,names:cfg.names?cfg.names.slice():null};
   mk.pub=cfg.info==='hybrid'?publicReports(mk):[];
   return mk}
 function publicReports(mk){
@@ -263,15 +267,37 @@ function cluePool(mk){
   for(let i=0;i<c.length;i++)for(let i2=i+1;i2<c.length;i2++)for(let j=0;j<3;j++)if(c[i].coef[j]&&c[i2].coef[j])out.rel.push({t:'rel',i,i2,j});
   out.spec.push({t:'lag',i:mk.lagI},{t:'cond',i:mk.condI},{t:'sup',a:mk.supA,b:mk.supB});
   return out}
-function dealClues(mk,name){
+function schedClues(mk,out){const it=out.map(x=>({x,dl:x.t==='earn'?mk.co[x.i].er[x.k]:99})).sort((a,b)=>a.dl-b.dl);const n=it.length,R2=mk.cfg.R;
+  return it.map((o,k)=>({x:o.x,at:Math.max(1,Math.min(o.dl,1+Math.floor(k*(R2-2)/Math.max(1,n))))}))}
+const AMT_BONUS={more:3,most:6};
+/* 참가자 전체를 한 묶음에서 나눠 주기: 서로 겹치는 비밀 정보 없음 */
+function dealAll(mk){if(mk._deal)return mk._deal;const R=rngOf(seedOf('DEALALL|'+mk.cfg.seed));const pool=cluePool(mk);
+  const take=k=>{const a=pool[k];return a.length?a.splice(Math.floor(R()*a.length),1)[0]:null};
+  const pattern=mk.cfg.info==='hybrid'?['earn']:['earn','rel','abs','spec','earn','rel'];const got={};mk.names.forEach(n=>got[n]=[]);
+  const order=mk.names.map((n,k)=>k);
+  const Hn=mk.cfg.H+(AMT_BONUS[mk.cfg.amt]||0);for(let h=0;h<Hn;h++){const ord=h%2?order.slice().reverse():order;ord.forEach(k=>{const nm=mk.names[k];let x=take(pattern[(h+k)%pattern.length]);if(x&&x.t==='rel'&&R()<.35){x=take('spec')||x}if(!x)x=take('abs')||take('earn')||take('rel')||take('spec');if(x)got[nm].push(x)})}
+  mk._deal={};mk.names.forEach(n=>mk._deal[n]=schedClues(mk,got[n]));return mk._deal}
+function dealClues(mk,name){if(mk.names&&mk.names.includes(name))return dealAll(mk)[name];
   const R=rngOf(seedOf('DEAL|'+mk.cfg.seed+'|'+name));const pool=cluePool(mk);
   const take=k=>{const a=pool[k];return a.length?a.splice(Math.floor(R()*a.length),1)[0]:null};
   const pattern=mk.cfg.info==='hybrid'?['earn']:['earn','rel','abs','spec','earn','rel'];const out=[];
-  for(let h=0;h<mk.cfg.H;h++){let x=take(pattern[h%pattern.length]);if(x&&x.t==='rel'&&R()<.35){x=take('spec')||x}if(!x)x=take('abs')||take('earn');if(x)out.push(x)}
+  for(let h=0;h<mk.cfg.H+(AMT_BONUS[mk.cfg.amt]||0);h++){let x=take(pattern[h%pattern.length]);if(x&&x.t==='rel'&&R()<.35){x=take('spec')||x}if(!x)x=take('abs')||take('earn');if(x)out.push(x)}
   const it=out.map(x=>({x,dl:x.t==='earn'?mk.co[x.i].er[x.k]:99})).sort((a,b)=>a.dl-b.dl);const n=it.length,R2=mk.cfg.R;
   return it.map((o,k)=>({x:o.x,at:Math.max(1,Math.min(o.dl,1+Math.floor(k*(R2-2)/Math.max(1,n))))}))}
 const tipValue=(mk,x)=>x.fake?{v:x.fake.v,txt:x.fake.txt}:{v:x.j<3?mk.ev[x.r].m[x.j]:undefined,txt:mk.ev[x.r].news[2]};
-const tipJ=(mk,name,r)=>seedOf('TIP|'+mk.cfg.seed+'|'+name+'|'+r)%4;
+/* 매 라운드 제보: 참가자끼리 최대한 겹치지 않게. 3명 이하면 2개씩 */
+const tipPer=mk=>(mk.names&&mk.names.length<=3?2:1)+(mk.cfg.amt==='most'?1:0);
+function tipJs(mk,name,r){const k=mk.names?mk.names.indexOf(name):-1;if(k<0)return[seedOf('TIP|'+mk.cfg.seed+'|'+name+'|'+r)%4];
+  const R=rngOf(seedOf('TIPP|'+mk.cfg.seed+'|'+r)),p=[0,1,2,3];for(let i=3;i>0;i--){const j=Math.floor(R()*(i+1));[p[i],p[j]]=[p[j],p[i]]}
+  const per=tipPer(mk),out=[];for(let t=0;t<per;t++){const s=k*per+t;out.push(p[(s+Math.floor(s/4)*r)%4])}return[...new Set(out)]}
+const tipJ=(mk,name,r)=>tipJs(mk,name,r)[0];
+/* 시장 소문: 모두에게 공개, 60%만 사실 */
+const sectorHint=(mk,i)=>{const o=mk.co[i];return'업종 성향: '+[0,1,2].map(j=>{const v=SECT[o.k].s[j];return v?`${FS[j]} ${UPW[j]} ${v>0?'호재':'악재'}${Math.abs(v)===2?'(강)':''}`:`${FS[j]} 무관`}).join(' · ')};
+function rumorOf(mk,r){const R=rngOf(seedOf('RUM|'+mk.cfg.seed+'|'+r)),e=mk.ev[r],j=Math.floor(R()*4),truth=R()<0.6;
+  if(j===3){if(truth)return{j,txt:e.news[2],truth};const pool=NEWS.filter(n=>n[2]!==e.news[2]);return{j,txt:pool[Math.floor(R()*pool.length)][2],truth}}
+  if(truth)return{j,v:e.m[j],truth};const o=VALS[j].map(w=>wordV(j,w)).filter(v=>v!==e.m[j]);return{j,v:o[Math.floor(R()*o.length)],truth}}
+/* 단건 정보 구매 가격: 꼴찌 3만 ~ 1위 8만 */
+const singlePrice=(rank,N)=>N<=1||!rank?50000:Math.round((3+5*(N-rank)/(N-1)))*10000;
 const earnLabel=(o,k)=>o.k==='bio'?(k?'임상 3상 결과':'임상 2상 결과'):(k?'하반기 실적':'상반기 실적');
 const earnRes=(o,k,g)=>o.k==='bio'?(g?'성공':'실패'):(g?'어닝 서프라이즈':'어닝 쇼크');
 function clueText(mk,x){
@@ -288,13 +314,27 @@ function clueText(mk,x){
   if(x.t==='tip'){const tv=tipValue(mk,x);if(x.j===3)return['언론사 엠바고 기사',`${x.r}R 헤드라인: 「${tv.txt}」`];
     return[['한국은행 소식통','외환 딜러','원자재 브로커'][x.j],`${x.r}R ${F[x.j]}: ${mWord(x.j,tv.v)}`]}
   return['?','']}
-if(typeof module!=='undefined')module.exports={pctParts,tipValue,josa,seedOf,rngOf,F,FS,UPW,MIDW,DNW,VALS,mWord,wordV,sg,SECT,NEWS,MS,RECO,makeMarket,basePct,newsEff,earnEff,stepPrices,cluePool,dealClues,tipJ,earnLabel,earnRes,clueText};
+if(typeof module!=='undefined')module.exports={sectorHint,tipJs,rumorOf,singlePrice,dealAll,pctParts,tipValue,josa,seedOf,rngOf,F,FS,UPW,MIDW,DNW,VALS,mWord,wordV,sg,SECT,NEWS,MS,RECO,makeMarket,basePct,newsEff,earnEff,stepPrices,cluePool,dealClues,tipJ,earnLabel,earnRes,clueText};
 
 /* ===== 모아보기: 계산 없이 내가 가진 정보 원문만 묶기 · 예측 메모 · 복기 ===== */
+function rumorTxt(mk,r){const m=rumorOf(mk,r);return m.j===3?`헤드라인 「${m.txt}」`:`${F[m.j]} ${mWord(m.j,m.v)||'−'}`}
+function rumorHtml(mk,r){const esc2=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));return`<div class="doc"><small>시장 소문 · 모두에게 공개 · 사실일 확률 60%</small>${esc2(rumorTxt(mk,r))}라는 소문이 돌아요</div>`}
+function missingTip(tips){const have=new Set(tips.map(t=>t.j));const miss=[0,1,2,3].filter(j=>!have.has(j));return miss.length?miss[Math.floor(Math.random()*miss.length)]:null}
+function singleCard(price,usedThis,canBuy){return`<div class="card"><h2>단건 정보 구매</h2><p style="margin:0">이번 라운드에 내가 모르는 지표(금리·환율·유가·헤드라인) 중 하나를 바로 알려줘요. 라운드당 1번. 가격은 지난 라운드 순위로 정해져요 (꼴찌 3만 ~ 1위 8만).</p>
+  <button type="button" id="buySingle" style="width:100%;margin-top:8px"${usedThis||!canBuy?' disabled':''}>${usedThis?'이번 라운드는 이미 샀어요':`지금 사기 · ${(price/10000).toLocaleString('ko-KR')}만원`}</button><p class="msg" id="sMsg"></p></div>`}
+function holdHtml(mk,sh,cost,shorts,p){const L=[];mk.co.forEach((o,i)=>{if(sh[i]){const pl=Math.round((p[i]*sh[i]/cost[i]-1)*1000)/10;L.push(`<span>${o.n} <b>${sh[i]}주</b> <b class="${pl>0?'up':pl<0?'dn':'mute'}">${pl>0?'+':''}${pl}%</b></span>`)}
+  const s=(shorts||[])[i];if(s){const pl=Math.round((1-p[i]/s.entry)*1000)/10;L.push(`<span class="sh">공매도 ${o.n} <b>${s.q}주</b> <b class="${pl>0?'up':pl<0?'dn':'mute'}">${pl>0?'+':''}${pl}%</b></span>`)}});
+  return L.join('')||'<span class="mute" style="background:transparent">보유 주식 없음 · 전부 현금</span>'}
+function syncDock(){const d=document.getElementById('dock');if(d)document.documentElement.style.setProperty('--dockH',d.offsetHeight+'px')}
+let chatF='all';
+const CF_LABEL=[['all','전체'],['talk','대화'],['info','정보만'],['dm','귓속말']];
+function cfBar(counts){return`<div class="cf" role="group" aria-label="채팅 보기">${CF_LABEL.map(([k,l])=>`<button type="button" data-cf="${k}" aria-pressed="${chatF===k}">${l}${counts&&counts[k]?` ${counts[k]}`:''}</button>`).join('')}</div>`}
+function cfPass(isInfo,isDm){return chatF==='all'||(chatF==='info'&&isInfo)||(chatF==='talk'&&!isInfo)||(chatF==='dm'&&isDm)}
+function bindCf(root,redraw){root.querySelectorAll('[data-cf]').forEach(b=>b.onclick=()=>{chatF=b.dataset.cf;redraw()})}
 /* ctx = {mk, r, clues:[clue...], tips:[{j,v,txt,src}], bel:[note...], srcName:fn, pred:{i:±1}} */
 const clueStockOf=(mk,x)=>x.t==='abs'||x.t==='zero'||x.t==='earn'?[x.i]:x.t==='rel'?[x.i,x.i2]:x.t==='lag'?[mk.lagI]:x.t==='cond'?[mk.condI]:x.t==='sup'?[x.a,x.b]:[];
 function rawKnow(ctx){const{mk,r}=ctx,esc2=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  return mk.co.map((o,i)=>{const L=[],seen=new Set();
+  return mk.co.map((o,i)=>{const L=mk.cfg.amt==='more'||mk.cfg.amt==='most'?[`<span class="mute">${sectorHint(mk,i)}</span>`]:[],seen=new Set();
     ctx.clues.forEach(x=>{if(x.t==='tip'||!clueStockOf(mk,x).includes(i))return;if(x.t==='earn'&&o.er[x.k]<r)return;const t=clueText(mk,x)[1];if(seen.has(t))return;seen.add(t);
       L.push(x.t==='earn'&&o.er[x.k]===r?`<b class="up">이번 라운드</b> ${esc2(t)}`:esc2(t))});
     ctx.bel.forEach(n=>{if(n.k==='e'&&n.i===i&&o.er[n.kk]>=r)L.push(`${esc2(claimText(mk,n))} <span class="bel">믿음 · ${esc2(ctx.srcName(n.src))}</span>`);
@@ -304,6 +344,7 @@ function tipChips(ctx){const{mk,r}=ctx,esc2=s=>String(s).replace(/[&<>"']/g,c=>(
   const items=ctx.tips.map(t=>{have[t.j]=1;return`<span class="kchip">${t.j===3?`헤드라인 「${esc2(t.txt)}」`:`${FS[t.j]} <b>${mWord(t.j,t.v)||'−'}</b>`} <small>${esc2(t.src)}</small></span>`});
   ctx.bel.forEach(n=>{if(n.r!==r)return;if(n.k==='m'&&!have['b'+n.j]){have['b'+n.j]=1;items.push(`<span class="kchip bel2">${FS[n.j]} <b>${mWord(n.j,n.v)||'−'}</b> <small>믿음 · ${esc2(ctx.srcName(n.src))}</small></span>`)}
     if(n.k==='n'&&!have.bn){have.bn=1;items.push(`<span class="kchip bel2">헤드라인 「${esc2(n.txt)}」 <small>믿음 · ${esc2(ctx.srcName(n.src))}</small></span>`)}});
+  items.push(`<span class="kchip bel2">소문: ${esc2(rumorTxt(mk,r))} <small>공개 · 60% 사실</small></span>`);
   const unk=[0,1,2,3].filter(j=>!have[j]).map(j=>j===3?'헤드라인':FS[j]);
   return`<div class="kbar"><div class="klab">${r}R 내가 아는 것</div>${items.join('')||'<span class="mute">아직 없음</span>'}${unk.length?`<div class="mute" style="font-size:13px;margin-top:4px">모름: ${unk.join(', ')}</div>`:''}</div>`}
 function predRow(i,v){return`<div class="pred"><span class="mute">내 예측</span>${[[1,'▲ 오름','up'],[-1,'▼ 내림','dn'],[0,'· 모름','']].map(([d,l,c])=>`<button type="button" data-pred="${i}" data-d="${d}" class="${(v||0)===d?'on '+c:''}">${l}</button>`).join('')}</div>`}
@@ -346,8 +387,8 @@ function judgeClaim(mk,G,c){
   if(c.k==='e'){const o=mk.co[c.i];return o.er[c.kk]<r?(o.eg[c.kk]===c.g?1:-1):0}
   if(c.k==='s'){if(c.r>=r||!G.price[c.r])return 0;const a=G.price[c.r-1][c.i],b=G.price[c.r][c.i];return Math.sign(b-a)===c.d?1:-1}
   return null}
-function tipsOf(mk,p,r){const own={t:'tip',r,j:tipJ(mk,p.name,r)};const fk=(p.fakeTips||{})[r];if(fk&&fk.j===own.j)own.fake=fk;
-  return[own,...(p.extra||[]).filter(x=>x.t==='tip'&&x.r===r),...(p.buys||[]).filter(b=>b.r===r).flatMap(b=>[0,1,2,3].map(j=>({t:'tip',r,j})))]}
+function tipsOf(mk,p,r){const own=tipJs(mk,p.name,r).map(j=>({t:'tip',r,j,o:1}));const fk=(p.fakeTips||{})[r];if(fk&&fk.j===own[0].j)own[0].fake=fk;
+  return[...own,...(p.extra||[]).filter(x=>x.t==='tip'&&x.r===r),...(p.buys||[]).filter(b=>b.r===r).flatMap(b=>[0,1,2,3].map(j=>({t:'tip',r,j})))]}
 function cluesNow(p,r,mk){return[...(mk.pub||[]).filter(o=>o.at<=r).map(o=>o.x),...(p.clues||[]).filter(o=>o.at<=r).map(o=>o.x),...(p.extra||[]).filter(x=>x.t!=='tip'),...(p.ach||[]).map(a=>a.item).filter(x=>x&&x.t!=='tip')]}
 const shortVal=(s,price)=>s?Math.max(0,s.q*(2*s.entry-price)):0;
 function assetOf(p,prices){return p.cash+p.sh.reduce((a,q,i)=>a+q*prices[i],0)+(p.shorts||[]).reduce((a,s,i)=>a+shortVal(s,prices[i]),0)}
@@ -394,7 +435,7 @@ function makeFakeTip(mk,name,r){const j=tipJ(mk,name,r),e=mk.ev[r];
   if(j===3){const pool=NEWS.filter(n=>n[2]!==e.news[2]);return{j,txt:pool[Math.floor(Math.random()*pool.length)][2]}}
   const o=VALS[j].map(w=>wordV(j,w)).filter(v=>v!==e.m[j]);return{j,v:o[Math.floor(Math.random()*o.length)]}}
 /* 방 설정 기본값·추천값 */
-const DEFAULT_CFG={NC:6,H:3,R:12,T:4,start:500000,imp:2,late:true,lastTip:true,ach:true,cards:'mixed',info:'personal',org:'collect',buyPrice:250000,buyMax:2};
+const DEFAULT_CFG={NC:6,H:3,R:12,T:4,start:500000,imp:2,late:true,lastTip:true,ach:true,cards:'mixed',info:'personal',org:'collect',amt:'more',single:true,buyPrice:250000,buyMax:2};
 function recoFor(n){const r=RECO(Math.max(3,n));return{NC:r.NC,H:r.H,R:r.R,T:r.T}}
 if(typeof module!=='undefined')module.exports={keyOf,claimOfClue,claimText,validClaim,judgeClaim,tipsOf,cluesNow,shortVal,assetOf,newSelf,addNote,tradeBuy,tradeSell,tradeShort,tradeCover,closeMine,settleRound,CARD_DEF,CARD_SETS,cardCost,cardsLeft,makeFakeTip,DEFAULT_CFG,recoFor};
 
@@ -504,7 +545,7 @@ window.addEventListener('popstate',()=>{if(!room)return;history.pushState({g:1},
   $('#mStay').onclick=closeModal;$('#mLeave').onclick=()=>{LS.del('ix2-last');location.hash=location.hash.replace(/&?room=[\w-]+/,'');location.reload()}});
 
 /* ---------- 상태 변화 ---------- */
-function ensureMarket(){const k=ST.gen+'|'+ST.cfg.seed;if(k!==mkKey){mk=makeMarket({...ST.cfg,N:roster().length||1});mkKey=k}}
+function ensureMarket(){const k=ST.gen+'|'+ST.cfg.seed;if(k!==mkKey){mk=makeMarket({...ST.cfg,N:roster().length||1,names:Object.keys(ST.roster||{}).sort().map(u=>ST.roster[u])});mkKey=k}}
 async function onState(){
   if(!ST)return;
   if(ST.phase==='lobby'){S=null;show('waitView');paintWait();return}
@@ -564,9 +605,29 @@ function checkVotes(){if(!ST)return;activeVotes().forEach(([id,v])=>{const y=Obj
   if(y>=needFor(v.type)){fb.runTransaction(R_('votes/'+id+'/done'),d=>d?undefined:true).then(r=>{if(r.committed)act[v.type](v.target)})}})}
 $('#skipBtn').onclick=()=>{if(!ST||ST.phase!=='run')return;newVote('skip');toast('스킵에 찬성했어요. 모두 찬성하면 바로 마감돼요.')};
 
+/* ---------- 기본 룰 (대기실·게임 공통) ---------- */
+function rulesHtml(c,N){const per=(N&&N<=3?2:1)+(c.amt==='most'?1:0);return`<h2>기본 룰</h2>
+  <p style="margin:0"><b>목표:</b> ${c.R||12}라운드 뒤 총자산 1등. 시작 자금 ${man(c.start||500000)}원. 라운드당 ${c.T||4}분, 시간이 지나면 자동 마감.</p>
+  <h3>주가를 움직이는 것</h3><ul>
+  <li><b>거시지표</b> — 기준금리·환율·유가. 업종마다 반응이 다르고 크기는 비밀.</li>
+  <li><b>헤드라인</b> — 라운드마다 뉴스 한 건.</li>
+  <li><b>공시</b> — 종목마다 실적(바이오는 임상) 발표 2번. 날짜는 공개, 결과는 비밀 정보.</li>
+  <li><b>숨은 규칙</b> — 금리가 한 라운드 늦게 먹히는 종목, 환율↑+유가 급등이 겹치면 오르는 종목, 소식이 번지는 공급망 관계.</li>
+  <li><b>사람들의 매매</b> — 모두의 순매수가 그 라운드 주가를 최대 ±8% 더 움직여요.</li>${c.late?'<li>마지막 3라운드는 등락폭 1.5배.</li>':''}</ul>
+  <h3>정보를 얻는 길</h3><ul>
+  <li><b>사전 제보</b> — 매 라운드 지표 ${per}개. 사람마다 최대한 다른 걸 받아요.</li>
+  <li><b>비밀 정보</b> — ${(c.H||3)+({more:3,most:6}[c.amt]||0)}장. 민감도·종목 비교·실적 결과·숨은 규칙이 라운드에 걸쳐 도착. 다른 사람과 겹치지 않아요.</li>${c.amt==='more'||c.amt==='most'?'<li><b>업종 성향</b> — 종목마다 금리·환율·유가에 호재인지 악재인지는 모두에게 공개 (크기는 비밀).</li>':''}
+  <li><b>시장 소문</b> — 매 라운드 모두에게 공개되는 소문 하나. 60%만 사실.</li>
+  ${c.single!==false?'<li><b>단건 구매</b> — 이번 라운드 모르는 지표 1개. 꼴찌 3만 ~ 1위 8만, 라운드당 1번.</li>':''}
+  <li><b>독점 구매</b> — 다음 라운드 4개 전부. ${man(c.buyPrice||250000)}원, 게임당 ${c.buyMax||2}번.</li>
+  ${c.lastTip?'<li><b>꼴찌 보너스</b> — 지난 라운드 꼴찌는 제보 1개 더.</li>':''}${c.ach?'<li><b>히든 업적</b> — 조건(비밀)을 채우면 정보 보상.</li>':''}
+  <li><b>다른 사람</b> — 채팅·귓속말로 교환하거나 팔기. 거짓말해도 시스템은 안 잡아요.</li></ul>
+  <h3>매매</h3><ul><li>매수·매도는 지금 가격으로 바로 체결. 풀매수·풀매도 버튼 있음.</li><li><b>공매도</b> — 떨어질 종목에 베팅. 가격×수량이 담보로 묶이고, 내린 만큼 이익·오른 만큼 손해. 주가 2배면 강제 청산.</li></ul>
+  ${c.cards?`<h3>견제 카드${c.cards==='once'?' (전부 1회)':''}</h3><ul><li><b>매매 추적</b> — 대상의 보유 종목·지난 매매 엿보기${c.cards==='once'?'':' (3만, 3회)'}</li><li><b>제보 바꿔치기</b> — 대상의 다음 사전 제보를 가짜로 (30만, 1회)</li><li><b>보안 강화</b> — 이번 라운드 추적·바꿔치기 막기${c.cards==='once'?'':' (3만, 3회)'}</li><li><b>역추적</b> — 나에게 카드 쓴 사람 찾기 (5만, 1회)</li></ul>`:''}
+  <h3>진행</h3><ul><li>모두 <b>스킵 투표</b>하면 바로 마감. 일시정지·재개·진행자 교체는 과반 투표.</li><li>나갔다가 같은 기기·같은 브라우저로 다시 열면 이어서 해요.</li><li>연합도 배신도 자유. <b>우승은 한 명</b>.</li></ul>`}
 /* ---------- 대기실 ---------- */
 const CFG_FIELDS=[['NC','종목 수',[4,5,6,7],v=>v+'개'],['H','비밀 정보 장수',[1,2,3,4,5,6],v=>v+'장'],['R','라운드 수',[6,8,10,12,15,20],v=>v+'라운드'],['T','라운드 시간',[1,2,3,4,5,6,8,10],v=>v+'분'],
-  ['start','시작 자금',[300000,500000,1000000],v=>man(v)+'원'],['imp','시세 영향',[0,1,2,3],v=>['끔','약','보통','강'][v]],['cards','견제 카드',['mixed','once','off'],v=>({mixed:'혼합형',once:'전부 1회',off:'끔'})[v]],['info','정보 방식',['personal','hybrid'],v=>({personal:'개인 지급',hybrid:'혼합(구조 공개)'})[v]],['org','정리 도움',['collect','calc','off'],v=>({collect:'모아보기',calc:'계산형',off:'끔'})[v||'collect']]];
+  ['start','시작 자금',[300000,500000,1000000],v=>man(v)+'원'],['imp','시세 영향',[0,1,2,3],v=>['끔','약','보통','강'][v]],['cards','견제 카드',['mixed','once','off'],v=>({mixed:'혼합형',once:'전부 1회',off:'끔'})[v]],['info','정보 방식',['personal','hybrid'],v=>({personal:'개인 지급',hybrid:'혼합(구조 공개)'})[v]],['amt','정보량',['normal','more','most'],v=>({normal:'보통',more:'많음',most:'아주 많음'})[v||'normal']],['org','정리 도움',['collect','calc','off'],v=>({collect:'모아보기',calc:'계산형',off:'끔'})[v||'collect']]];
 const CFG_FLAGS=[['late','후반 변동성 확대'],['lastTip','꼴찌 추가 제보'],['ach','히든 업적']];
 function paintWait(){
   $('#wCode').textContent=room||'';const ids=Object.keys(PL).sort((a,b)=>(PL[a].joinedAt||0)-(PL[b].joinedAt||0));const gen=ST&&ST.gen;
@@ -582,9 +643,10 @@ function paintWait(){
   ${CFG_FLAGS.map(([k,l])=>ed?`<label class="chk"><input type="checkbox" data-f="${k}"${c[k]?' checked':''}>${l}</label>`:`<div class="mute">${l}: <b>${c[k]?'켬':'끔'}</b></div>`).join('')}
   <div class="fld" style="margin-top:8px"><label for="cf_seed">시드 (비우면 랜덤)</label>${ed?`<input id="cf_seed" style="width:100%" value="${esc(c.seed||'')}" placeholder="같은 시드 = 같은 시장">`:`<div>${c.seed?esc(c.seed):'랜덤'}</div>`}</div>
   <p class="hint">공매도, 독점 정보 구매(${man(c.buyPrice||250000)}원 × ${c.buyMax||2}회), 정보 노트와 정리 화면은 항상 켜져 있어요.</p>`;
-  if(ed){$('#cfgBox').onchange=e=>{const t=e.target;const up={};if(t.dataset.k){const k=t.dataset.k,v=t.value;up['cfg/'+k]=['cards','info','org'].includes(k)?(v==='off'&&k!=='org'?null:v):+v}if(t.dataset.f)up['cfg/'+t.dataset.f]=t.checked;if(t.id==='cf_seed')up['cfg/seed']=t.value.trim().slice(0,20);fb.update(R_('state'),up)};
+  if(ed){$('#cfgBox').onchange=e=>{const t=e.target;const up={};if(t.dataset.k){const k=t.dataset.k,v=t.value;up['cfg/'+k]=['cards','info','org','amt'].includes(k)?(v==='off'&&k!=='org'?null:v):+v}if(t.dataset.f)up['cfg/'+t.dataset.f]=t.checked;if(t.id==='cf_seed')up['cfg/seed']=t.value.trim().slice(0,20);fb.update(R_('state'),up)};
     $('#recoBtn').onclick=()=>{const r=recoFor(on.length);fb.update(R_('state'),{'cfg/NC':r.NC,'cfg/H':r.H,'cfg/R':r.R,'cfg/T':r.T})}}
-  if(!$('#wChat #msgs')){$('#wChat').innerHTML=chatHtml(true);bindChat($('#wChat'))}else{const bx=$('#wChat #msgs');bx.innerHTML=msgsHtml();bx.scrollTop=bx.scrollHeight}}
+  $('#rulesBox').innerHTML=rulesHtml(c,on.length);
+  if(!$('#wChat #msgs')){$('#wChat').innerHTML=chatHtml(true);bindChat($('#wChat'))}else{const bx=$('#wChat #msgs');bx.innerHTML=msgsHtml(true);bx.scrollTop=bx.scrollHeight}}
 $('#readyBtn').onclick=()=>{if(!ST)return;const rd=PL[uid]&&PL[uid].ready===ST.gen;fb.update(R_('players/'+uid),{ready:rd?0:ST.gen})};
 $('#invCopy').onclick=()=>copyText(location.origin+location.pathname+'#cfg='+b64e(JSON.stringify(CFG))+'&room='+room,$('#invCopy'),'초대 링크 복사');
 async function startGame(force){
@@ -595,6 +657,7 @@ async function startGame(force){
 /* ---------- 화면 공통 ---------- */
 let TGT=null;const P=()=>TGT||$('#panel');const WIDE=matchMedia('(min-width:1100px)');let sideKey='',forceSide=false;
 WIDE.addEventListener('change',()=>{if(WIDE.matches&&tab==='talk')tab='market';sideKey='';render()});
+function prevRank(){const r=ST.round;if(r<2)return 0;const ids=roster(),v=u=>u===uid?S.tot[r-1]:(PL[u]&&PL[u].gen===ST.gen&&PL[u].totals?PL[u].totals[r-1]:null);const mine=v(uid);if(mine==null)return 0;return 1+ids.filter(u=>u!==uid&&v(u)!=null&&v(u)>mine).length}
 function rankList(){return roster().map(u=>({u,v:u===uid?assetOf(S,curPrice()):(PL[u]&&PL[u].gen===ST.gen&&PL[u].total)||mk.cfg.start})).sort((a,b)=>b.v-a.v)}
 function renderHead(){
   if(!S||!mk)return;const p=curPrice(),lr=lastR(),last=lr>0?p.map((v,i)=>Math.round((v/Gv().price[lr-1][i]-1)*1000)/10):p.map(()=>0);
@@ -602,7 +665,7 @@ function renderHead(){
   const tk=mk.co.map((c,i)=>`<span>${esc(c.n)} <b class="num">${p[i].toLocaleString('ko-KR')}</b> ${pct(last[i])}</span>`).join('');
   if($('#ticker').dataset.k!==tk){$('#ticker').innerHTML=`<div>${tk}${tk}</div>`;$('#ticker').dataset.k=tk}
   const tot=assetOf(S,p);$('#sCash').textContent=man(S.cash);$('#sStock').textContent=man(tot-S.cash);$('#sTotal').textContent=man(tot);
-  const rl=rankList();$('#sRank').textContent=`${rl.findIndex(x=>x.u===uid)+1} / ${rl.length}`;
+  const rl=rankList();$('#sRank').textContent=`${rl.findIndex(x=>x.u===uid)+1} / ${rl.length}`;$('#holdRow').innerHTML=holdHtml(mk,S.sh,S.cost,S.shorts,p);syncDock();
   const unread=CH.concat(DM).filter(m=>(m.ts||0)>lastSeenChat&&m.from!==uid).length;
   const al=[];const nv=activeVotes().filter(([,v])=>!(v.yes&&v.yes[uid])&&!(v.no&&v.no[uid])).length;if(nv)al.push(`진행 중인 투표 ${nv}건 — '진행·방법' 탭`);
   if(!done()&&mk.pub.filter(o=>o.at===ST.round).length)al.push(`공개 기업 리포트에 새 정보 — '정보·정리' 탭`);
@@ -634,7 +697,7 @@ function spark(i){const pts=Gv().price.map(r=>r[i]);if(pts.length<2)return'<svg 
 
 /* ---------- 정리 도우미 ---------- */
 const arrow=v=>v>0?'<b class="up">▲</b>':v<0?'<b class="dn">▼</b>':'<span class="mute">·</span>';
-function knownTips(r){const out={};const add=(t,src)=>{if(out[t.j]===undefined){const tv=tipValue(mk,t);out[t.j]={src,v:tv.v,txt:tv.txt}}};const ts=tipsOf(mk,S,r);add(ts[0],'제보');S.extra.filter(x=>x.t==='tip'&&x.r===r).forEach(x=>add(x,'보너스'));if(S.buys.some(b=>b.r===r))[0,1,2,3].forEach(j=>add({t:'tip',r,j},'구매'));return out}
+function knownTips(r){const out={};const add=(t,src)=>{if(out[t.j]===undefined){const tv=tipValue(mk,t);out[t.j]={src,v:tv.v,txt:tv.txt}}};tipsOf(mk,S,r).filter(t=>t.o).forEach(t=>add(t,'제보'));S.extra.filter(x=>x.t==='tip'&&x.r===r).forEach(x=>add(x,x.buy?'구매':'보너스'));if(S.buys.some(b=>b.r===r))[0,1,2,3].forEach(j=>add({t:'tip',r,j},'구매'));return out}
 function certain(r){const K={c:{},cSrc:{},e:{},lag:false,cond:false,sup:false};const cl=cluesNow(S,r,mk);
   cl.forEach(x=>{if(x.t==='abs'){K.c[x.i+'-'+x.j]=mk.co[x.i].coef[x.j];K.cSrc[x.i+'-'+x.j]='리서치'}if(x.t==='zero'){K.c[x.i+'-'+x.j]=0;K.cSrc[x.i+'-'+x.j]='리서치'}if(x.t==='earn')K.e[x.i+'-'+x.k]=mk.co[x.i].eg[x.k];if(x.t==='lag')K.lag=true;if(x.t==='cond')K.cond=true;if(x.t==='sup')K.sup=true});
   let ch=true;while(ch){ch=false;cl.filter(x=>x.t==='rel').forEach(x=>{const a=x.i+'-'+x.j,b=x.i2+'-'+x.j;if(K.c[a]!==undefined&&K.c[b]===undefined){K.c[b]=mk.co[x.i2].coef[x.j];K.cSrc[b]='비교 단서로 계산';ch=true}if(K.c[b]!==undefined&&K.c[a]===undefined){K.c[a]=mk.co[x.i].coef[x.j];K.cSrc[a]='비교 단서로 계산';ch=true}})}
@@ -663,7 +726,7 @@ function stockKnow(r){const K=certain(r),tk=knownTips(r);
 function market(){
   if(done()){endPanel();return}
   const r=ST.round,p=curPrice(),G=Gv(),lr=lastR(),lv=LV(),ORG=lv==='calc'?stockKnow(r):lv==='collect'?rawKnow(kctx(r)):null,ct=canTrade();S.pred=S.pred||{};const PR=S.pred[r]=S.pred[r]||{};
-  P().innerHTML=`${lv==='collect'?tipChips(kctx(r)):''}${ct?'':`<div class="alert">${ST.paused?'일시정지 중이라 매매할 수 없어요.':'라운드 마감 중이에요. 잠시 후 다음 라운드가 시작돼요.'}</div>`}<div class="card" style="padding-top:4px;padding-bottom:4px">${mk.co.map((c,i)=>{const ch=lr>0?Math.round((p[i]/G.price[lr-1][i]-1)*1000)/10:0,f=lr>0&&ST.flows&&ST.flows[lr]?ST.flows[lr][i]:null,sh=S.shorts[i];
+  P().innerHTML=`${lv!=='off'?tipChips(kctx(r)):''}${ct?'':`<div class="alert">${ST.paused?'일시정지 중이라 매매할 수 없어요.':'라운드 마감 중이에요. 잠시 후 다음 라운드가 시작돼요.'}</div>`}<div class="card" style="padding-top:4px;padding-bottom:4px">${mk.co.map((c,i)=>{const ch=lr>0?Math.round((p[i]/G.price[lr-1][i]-1)*1000)/10:0,f=lr>0&&ST.flows&&ST.flows[lr]?ST.flows[lr][i]:null,sh=S.shorts[i];
     return`<div class="co"><div><h3>${esc(c.n)}<span class="tag">${c.sec}</span></h3><p class="desc">${c.d}</p><p class="desc">공시: ${c.er.map((er,k)=>er<r?`${er}R ${earnLabel(c,k)} <b class="${c.eg[k]?'up':'dn'}">${earnRes(c,k,c.eg[k])}</b>`:`<b>${er}R</b> ${earnLabel(c,k)} 예정`).join(' · ')}</p>
       <div class="own">보유 <b class="num">${S.sh[i]}주</b>${S.sh[i]?` · 평단 <span class="num">${Math.round(S.cost[i]/S.sh[i]).toLocaleString('ko-KR')}</span>`:''} · 평가 <span class="num">${won(S.sh[i]*p[i])}</span>${S.delta[i]?` · 이번 라운드 ${S.delta[i]>0?'+':''}${S.delta[i]}주`:''}</div></div>
       <div class="px num">${p[i].toLocaleString('ko-KR')}<div style="font-size:14px;font-weight:600">${pct(ch)}</div></div>
@@ -712,17 +775,19 @@ function org(){
 /* ---------- 비밀 정보 ---------- */
 const clueStock=x=>x.t==='sup'?x.a:x.i;
 function info(){
-  const r=Math.min(ST.round,mk.cfg.R),tips=done()?[]:tipsOf(mk,S,r),got=S.clues.filter(o=>o.at<=r),next=S.clues.filter(o=>o.at>r),buyLeft=(mk.cfg.buyMax||2)-S.buys.length;
-  P().innerHTML=`<div class="card"><h2>이번 라운드 제보</h2>${tips.map((t,k)=>clueCard(t,k===0?'사전 제보':'추가 제보','tip')).join('')||'<p class="mute">없음</p>'}
+  const r=Math.min(ST.round,mk.cfg.R),tips=done()?[]:tipsOf(mk,S,r),got=S.clues.filter(o=>o.at<=r),next=S.clues.filter(o=>o.at>r),buyLeft=(mk.cfg.buyMax||2)-S.buys.length,sp=singlePrice(prevRank(),roster().length);
+  P().innerHTML=`<div class="card"><h2>이번 라운드 제보</h2>${tips.map(t=>clueCard(t,t.o?'사전 제보':t.buy?'단건 구매':'추가 제보','tip')).join('')||'<p class="mute">없음</p>'}${done()?'':rumorHtml(mk,r)}
   <h3>${mk.pub.length?'내 비밀 정보 (실적·임상 결과)':'내 비밀 정보'}</h3>${got.map(o=>clueCard(o.x,o.at>1?o.at+'R 지급':'')).join('')}${S.extra.filter(x=>x.t!=='tip').map(x=>clueCard(x,'보상')).join('')}
   ${next.length?`<p class="mute">다음 비밀 정보: ${next.map(o=>o.at+'R').join(', ')} 시작 때 지급</p>`:''}</div>
   ${mk.pub.length?`<div class="card"><h2>공개 기업 리포트</h2><p class="hint" style="margin-top:0">모두에게 똑같이 공개돼요. 매 라운드 종목별로 조금씩 해금돼요.</p>${mk.co.map((c,i)=>{const fs=mk.pub.filter(o=>o.at<=r&&clueStock(o.x)===i),nx=mk.pub.filter(o=>o.at>r&&clueStock(o.x)===i).length;
     return`<div class="vote"><b>${esc(c.n)} <span class="tag">${c.sec}</span></b>${fs.map(o=>`<div style="font-size:15px;margin-top:4px">${o.at===r?'<b class="up">NEW</b> ':''}${esc(clueText(mk,o.x)[1])}</div>`).join('')||'<div class="mute">아직 공개된 정보 없음</div>'}${nx?`<div class="mute" style="font-size:13px;margin-top:4px">앞으로 ${nx}개 더 공개</div>`:''}</div>`}).join('')}</div>`:''}
+  ${done()||mk.cfg.single===false?'':singleCard(sp,S.extra.some(x=>x.buy&&x.r===r),missingTip(tips)!=null&&canTrade())}
   <div class="card"><h2>독점 정보 구매</h2><p style="margin:0">다음 라운드의 기준금리·환율·유가·헤드라인 4개를 전부 미리 봐요. ${won(mk.cfg.buyPrice||250000)}, 게임당 ${mk.cfg.buyMax||2}회. 다른 사람은 내가 샀는지 몰라요.</p>
   ${S.buys.map(b=>`<div class="ach"><b>${b.r}R 지표 세트</b>${[0,1,2,3].map(j=>clueCard({t:'tip',r:b.r,j},'','tip')).join('')}</div>`).join('')}
   <button type="button" id="buyInfo" style="width:100%;margin-top:8px"${buyLeft<=0||ST.round>=mk.cfg.R||done()?' disabled':''}>${buyLeft<=0?'구매 횟수를 다 썼어요':`구매하기 (남은 ${buyLeft}회)`}</button><p class="msg" id="bMsg"></p></div>
   ${mk.cfg.ach?`<div class="card"><h2>히든 업적 ${S.ach.length} / ${MS.length}</h2><p class="hint" style="margin-top:0">조건은 비밀. 라운드 마감 때 조건을 채우면 정보 보상이 지급돼요.</p>${S.ach.map(a=>{const m=MS.find(x=>x.id===a.id);return`<div class="ach"><b>「${m.n}」</b> <span class="mute">${a.r}R · ${m.d}</span>${a.item?clueCard(a.item,'보상'):''}</div>`}).join('')}</div>`:''}`;
   P().onclick=e=>{const sb=e.target.closest('[data-share]');if(sb){let x;try{x=JSON.parse(sb.dataset.share)}catch(er){return}draft={claim:claimOfClue(mk,x),text:clueText(mk,x).join(': ')};if(WIDE.matches)forceSide=true;else tab='talk';render();return}};
+  const sbt=$('#buySingle');if(sbt)sbt.onclick=()=>{if(!canTrade())return;if(S.cash<sp){$('#sMsg').textContent='현금이 부족해요.';return}if(S.extra.some(x=>x.buy&&x.r===r))return;const j=missingTip(tipsOf(mk,S,r));if(j==null)return;S.cash-=sp;S.extra.push({t:'tip',r,j,buy:1});saveS(true);render()};
   const bb=$('#buyInfo');if(bb)bb.onclick=()=>{const pr=mk.cfg.buyPrice||250000;if(S.cash<pr){$('#bMsg').textContent='현금이 부족해요.';return}if(!canTrade()){$('#bMsg').textContent='지금은 살 수 없어요.';return}
     if(!bb.dataset.arm){bb.dataset.arm=1;bb.textContent=`한 번 더 누르면 ${won(pr)} 결제 (${ST.round+1}R 세트)`;return}S.cash-=pr;S.buys.push({r:ST.round+1});saveS(true);render()}}
 
@@ -762,11 +827,11 @@ async function useCardOnline(c,to){
 
 /* ---------- 채팅 ---------- */
 function allMsgs(){return CH.concat(DM).sort((a,b)=>(a.ts||0)-(b.ts||0)).slice(-150)}
-function msgsHtml(){const L=allMsgs();return L.map(m=>{const me=m.from===uid;const who=m.dm?(me?`나 → ${esc(m.toName||'?')}`:`${esc(m.name)} (귓속말)`):(me?'나':esc(m.name));
-  const cl=m.claim&&mk&&validClaim(mk,m.claim)?`<div><b>[정보]</b> ${esc(claimText(mk,m.claim))}</div>`:'';
-  return`<div class="m${me?' me':''}${m.dm&&!me?' dm':''}${m.sys?' sys':''}"><small>${m.r?m.r+'R · ':''}${who}</small>${cl}${m.text?esc(m.text):''}</div>`}).join('')||'<p class="mute">아직 대화가 없어요.</p>'}
+function msgsHtml(lobby){const L=allMsgs().filter(m=>lobby||cfPass(!!m.claim,!!m.dm));return L.map(m=>{const me=m.from===uid;const who=m.dm?(me?`나 → ${esc(m.toName||'?')}`:`${esc(m.name)} (귓속말)`):(me?'나':esc(m.name));
+  const cl=m.claim&&mk&&validClaim(mk,m.claim)?`<div class="ci">📋 ${esc(claimText(mk,m.claim))}</div>${me?'':'<div style="font-size:12px;opacity:.7">내 정보 노트에 기록됨</div>'}`:'';
+  return`<div class="m${me?' me':''}${m.dm&&!me?' dm':''}${m.sys?' sys':''}${m.claim?' info':''}"><small>${m.r?m.r+'R · ':''}${who}</small>${cl}${m.text?esc(m.text):''}</div>`}).join('')||'<p class="mute">아직 대화가 없어요.</p>'}
 function chatHtml(lobby){const others=(ST&&ST.phase!=='lobby'?roster():Object.keys(PL)).filter(u=>u!==uid);
-  return`<h2>채팅</h2><div class="msgs" id="msgs">${msgsHtml()}</div>
+  const L0=allMsgs();return`<h2>채팅</h2>${lobby?'':cfBar({info:L0.filter(m=>m.claim).length,dm:L0.filter(m=>m.dm).length})}<div class="msgs" id="msgs">${msgsHtml(lobby)}</div>
   <div class="grid2"><div><label for="cTo">받는 사람</label><select id="cTo"><option value="all">전체</option>${others.map(u=>`<option value="${u}">${esc(nameOf(u))} (귓속말)</option>`).join('')}</select></div>
   ${lobby||!mk||done()?'':`<div><label for="cKind">정보 첨부</label><select id="cKind"><option value="">없음 (말만)</option><option value="true">내 이번 라운드 제보</option><option value="m">지표 직접 입력</option><option value="n">헤드라인 직접 입력</option><option value="e">실적 결과 직접 입력</option><option value="s">종목 루머</option></select></div>`}</div>
   <div id="cPick"></div>
@@ -798,6 +863,7 @@ function bindChat(root){
     if(to==='all')await fb.push(R_('chat'),m);
     else{const id=fb.push(R_('dm/'+to)).key;await fb.set(R_(`dm/${to}/${id}`),{...m,to});await fb.set(R_(`dm/${uid}/${id}`),{...m,to,toName:nameOf(to)})}
     if(kind){kind.value='';upd()}};
+  bindCf(root,()=>{const bx=root.querySelector('#msgs');bx.innerHTML=msgsHtml();bx.scrollTop=bx.scrollHeight;root.querySelectorAll('[data-cf]').forEach(b=>b.setAttribute('aria-pressed',chatF===b.dataset.cf))});
   root.querySelector('#cSend').onclick=send;root.querySelector('#cIn').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)send()}}
 function chat(){
   lastSeenChat=Math.max(0,...allMsgs().map(m=>m.ts||0));
@@ -862,19 +928,7 @@ function hist(){
 
 /* ---------- 방법 ---------- */
 function howto(){
-  P().innerHTML=`<div class="card"><h2>게임 방법</h2>
-  <p><b>목표:</b> ${mk.cfg.R}라운드 뒤 총자산이 가장 많은 사람이 승리. 시작 ${won(mk.cfg.start)}.</p>
-  <h3>주가를 움직이는 것</h3><ul>
-  <li><b>거시지표</b> — 기준금리·환율·유가. 업종마다 반응이 다르고 크기는 숨겨져 있어요.</li>
-  <li><b>헤드라인</b> — 라운드마다 뉴스 한 건.</li>
-  <li><b>공시</b> — 종목마다 실적(바이오는 임상) 발표 두 번. 일정은 공개, 결과는 비밀 정보를 받은 사람만.</li>
-  <li><b>숨은 규칙</b> — 금리가 한 라운드 늦게 반영되는 종목, 환율 상승과 유가 급등이 겹치면 오르는 종목, 다른 종목의 영향이 번지는 공급망 관계가 하나씩 있어요.</li>
-  <li><b>시세 영향</b> — 모두의 순매수가 그 라운드 주가를 최대 ±8% 더 움직여요.</li>
-  ${mk.cfg.late?'<li><b>후반 변동성</b> — 마지막 3라운드는 등락폭 1.5배.</li>':''}</ul>
-  <h3>정보</h3><ul><li>매 라운드 기준금리·환율·유가·헤드라인 중 <b>하나</b>를 제보로 받아요. 사람마다 다른 걸 받아요.</li><li>비밀 정보(민감도, 비교, 실적 결과, 숨은 규칙)는 라운드에 걸쳐 나눠서 와요.</li><li>독점 정보 구매: 다음 라운드 4개 지표를 전부 미리 봐요.</li>${mk.cfg.lastTip?'<li>매 라운드 꼴찌는 제보를 1개 더 받아요.</li>':''}${mk.cfg.ach?'<li>히든 업적을 달성하면 정보 보상이 와요.</li>':''}</ul>
-  <h3>공매도</h3><p style="margin:0">떨어질 종목에 베팅. 지금 가격 × 수량이 담보로 묶이고 내린 만큼 이익, 오른 만큼 손해. 주가가 2배가 되면 강제 청산(담보 전액 손실).</p>
-  ${mk.cfg.cards?'<h3>견제 카드</h3><ul><li><b>매매 추적</b> — 대상의 보유 종목과 지난 라운드 매매를 봐요.</li><li><b>제보 바꿔치기</b> — 대상의 다음 라운드 사전 제보를 가짜로 바꿔요.</li><li><b>보안 강화</b> — 이번 라운드 동안 추적·바꿔치기를 막아요.</li><li><b>역추적</b> — 나에게 카드를 쓴 사람을 알아내요.</li></ul>':''}
-  <h3>대화</h3><p style="margin:0">채팅에 정보를 첨부하면 상대 정보 노트에 자동 기록되고 결과가 나오면 적중·틀림이 표시돼요. 직접 입력은 거짓말도 돼요. 시스템은 거짓말을 벌하지 않아요 — 연합과 배신은 여러분 몫이에요.</p>
+  P().innerHTML=`<div class="card">${rulesHtml(mk.cfg,roster().length)}
   <button type="button" id="quit" style="margin-top:14px;width:100%">방 나가기</button></div>`;
   $('#quit').onclick=()=>{const b=$('#quit');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='한 번 더 누르면 나가요 (같은 기기로 다시 들어오면 이어서 가능)';return}fb.update(R_('players/'+uid),{online:false});LS.del('ix2-last');location.hash='';location.reload()};P().onclick=null}
 
